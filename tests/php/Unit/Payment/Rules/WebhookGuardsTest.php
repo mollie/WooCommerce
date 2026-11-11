@@ -171,15 +171,70 @@ class WebhookGuardsTest extends TestCase
     /**
      * Scenario: the verdicts are the logged words
      *   Given the verdict constants
-     *   Then they are not_ours, superseded, settled, paid_elsewhere and process
+     *   Then they are not_ours, superseded, settled, paid_elsewhere, amount_mismatch and process
      *
      * @covers \Mollie\WooCommerce\Payment\Rules\WebhookGuards
      */
     public function testVerdictsAreTheWordsTheStepRecords(): void
     {
         self::assertSame(
-            ['not_ours', 'superseded', 'settled', 'paid_elsewhere', 'process'],
-            [WebhookGuards::NOT_OURS, WebhookGuards::SUPERSEDED, WebhookGuards::SETTLED, WebhookGuards::PAID_ELSEWHERE, WebhookGuards::PROCESS]
+            ['not_ours', 'superseded', 'settled', 'paid_elsewhere', 'amount_mismatch', 'process'],
+            [WebhookGuards::NOT_OURS, WebhookGuards::SUPERSEDED, WebhookGuards::SETTLED, WebhookGuards::PAID_ELSEWHERE, WebhookGuards::AMOUNT_MISMATCH, WebhookGuards::PROCESS]
         );
+    }
+
+    /**
+     * @scenario Only a money-taking payment that does not pay the order total is an amount mismatch
+     *   Given gateway, tracking, created-for-order, status, needs-payment and whether Mollie's amount pays the order total
+     *   When decide() runs
+     *   Then a paid or authorized payment of an order that needs payment and is not paid in full is amount_mismatch
+     *   And every other case keeps the verdict it had before the amount was asked
+     *
+     * @dataProvider amountCases
+     * @group REQ-348
+     * @covers \Mollie\WooCommerce\Payment\Rules\WebhookGuards::decide
+     */
+    public function testDecideReturnsAmountMismatchOnlyForAMoneyTakingPaymentThatDoesNotPayTheTotal(
+        bool $tracksThisPayment,
+        bool $createdForOrder,
+        string $paymentStatus,
+        bool $needsPayment,
+        bool $paysOrderTotal,
+        string $expected
+    ): void {
+
+        $verdict = WebhookGuards::decide(
+            true,
+            $tracksThisPayment,
+            $createdForOrder,
+            $paymentStatus,
+            $needsPayment,
+            false,
+            $paysOrderTotal
+        );
+
+        self::assertSame($expected, $verdict);
+    }
+
+    /**
+     * @return array<string, array{0: bool, 1: bool, 2: string, 3: bool, 4: bool, 5: string}>
+     */
+    public function amountCases(): array
+    {
+        return [
+            'paid for the tracked payment, not the order total' => [true, true, 'paid', true, false, 'amount_mismatch'],
+            'authorized for the tracked payment, not the order total' => [true, true, 'authorized', true, false, 'amount_mismatch'],
+            'paid for an untracked payment created for the order, not the order total' => [false, true, 'paid', true, false, 'amount_mismatch'],
+            'paid for the tracked payment, the order total' => [true, true, 'paid', true, true, 'process'],
+            'authorized for the tracked payment, the order total' => [true, true, 'authorized', true, true, 'process'],
+            'open takes no money yet' => [true, true, 'open', true, false, 'process'],
+            'pending takes no money yet' => [true, true, 'pending', true, false, 'process'],
+            'failed for the tracked payment' => [true, true, 'failed', true, false, 'process'],
+            'canceled for the tracked payment' => [true, true, 'canceled', true, false, 'process'],
+            'expired for the tracked payment' => [true, true, 'expired', true, false, 'process'],
+            'duplicate paid delivery on a processed order' => [true, true, 'paid', false, false, 'settled'],
+            'paid for an untracked payment of an order another payment settled' => [false, true, 'paid', false, false, 'paid_elsewhere'],
+            'foreign paid payment' => [false, false, 'paid', true, false, 'superseded'],
+        ];
     }
 }

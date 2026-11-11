@@ -8,7 +8,9 @@ use Inpsyde\PaymentGateway\PaymentGateway;
 use Inpsyde\PaymentGateway\PaymentProcessorInterface;
 use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\Resources\Payment;
+use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Notice\NoticeInterface;
+use Mollie\WooCommerce\Payment\Rules\PreviousAttemptGuards;
 use Mollie\WooCommerce\PaymentMethods\Constants;
 use Mollie\WooCommerce\PaymentMethods\PaymentMethodI;
 use Mollie\WooCommerce\SDK\Api;
@@ -52,6 +54,8 @@ class PaymentProcessor implements PaymentProcessorInterface
     protected $paymentCheckoutRedirectService;
     private PaymentGateway $gateway;
     private array $deprecatedGatewayInstances;
+    private MollieOrderService $mollieOrderService;
+    private EventLog $eventLog;
 
     /**
      * PaymentProcessor constructor.
@@ -65,7 +69,9 @@ class PaymentProcessor implements PaymentProcessorInterface
         Settings $settingsHelper,
         string $pluginId,
         PaymentCheckoutRedirectService $paymentCheckoutRedirectService,
-        array $deprecatedGatewayInstances
+        array $deprecatedGatewayInstances,
+        MollieOrderService $mollieOrderService,
+        EventLog $eventLog
     ) {
 
         $this->notice = $notice;
@@ -77,6 +83,8 @@ class PaymentProcessor implements PaymentProcessorInterface
         $this->pluginId = $pluginId;
         $this->paymentCheckoutRedirectService = $paymentCheckoutRedirectService;
         $this->deprecatedGatewayInstances = $deprecatedGatewayInstances;
+        $this->mollieOrderService = $mollieOrderService;
+        $this->eventLog = $eventLog;
     }
 
     public function setGatewayHelper(string $paymentGatewayId)
@@ -847,88 +855,127 @@ class PaymentProcessor implements PaymentProcessorInterface
 
     private function cancelExistingMolliePaymentIfPending(WC_Order $order, string $apiKey): ?array
     {
-        $mollieOrderId = $order->get_meta('_mollie_order_id', true);
+        $linked = $this->linkedAttempt($order);
+        if ($linked === null) {
+            return null;
+        }
+        [$resource, $attemptId] = $linked;
 
+        $attempt = $this->fetchEarlierAttempt($resource, $attemptId, $apiKey);
+        $status = (string) ($attempt?->status ?? '');
+        $cancelable = (bool) ($attempt?->isCancelable ?? false);
+
+        $verdict = PreviousAttemptGuards::decide($resource, $status, $cancelable);
+        $this->eventLog->info('rule.decided', [
+            'order' => $order->get_id(),
+            'rule' => 'PreviousAttemptGuards',
+            'verdict' => $verdict,
+            'inputs' => sprintf('resource=%s status=%s cancelable=%d', $resource, $status, (int) $cancelable),
+        ]);
+
+        if ($verdict === PreviousAttemptGuards::APPLY) {
+            return $this->applyEarlierAttempt($order, $attemptId);
+        }
+        if ($verdict === PreviousAttemptGuards::UNKNOWN) {
+            wc_add_notice(
+                __(
+                    'We could not check the status of your earlier payment. Please try again in a moment.',
+                    'mollie-payments-for-woocommerce'
+                ),
+                'error'
+            );
+            return ['result' => 'failure'];
+        }
+        // Only an attempt that could not be read is null, and that verdict returned above.
+        assert($attempt !== null);
+        if ($verdict === PreviousAttemptGuards::CANCEL) {
+            $this->cancelEarlierAttempt($order, $apiKey, $attemptId, $attempt);
+            return null;
+        }
+        if ($verdict === PreviousAttemptGuards::REUSE) {
+            return $this->activePaymentResponseOrMethodSwitch($order, $attempt->getCheckoutUrl(), $attemptId);
+        }
+
+        return null;
+    }
+
+    /**
+     * A Mollie order wins over a payment, as both may be recorded on an Orders API order.
+     *
+     * @return array{0: string, 1: string}|null the resource and the id of the attempt linked to the order
+     */
+    private function linkedAttempt(WC_Order $order): ?array
+    {
+        $mollieOrderId = (string) $order->get_meta('_mollie_order_id', true);
+        if (strpos($mollieOrderId, 'ord_') === 0) {
+            return [PreviousAttemptGuards::RESOURCE_ORDER, $mollieOrderId];
+        }
+        $molliePaymentId = (string) $order->get_meta('_mollie_payment_id', true);
+        if (strpos($molliePaymentId, 'tr_') === 0) {
+            return [PreviousAttemptGuards::RESOURCE_PAYMENT, $molliePaymentId];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return \Mollie\Api\Resources\Order|Payment|null null when Mollie could not be read
+     */
+    private function fetchEarlierAttempt(string $resource, string $attemptId, string $apiKey)
+    {
         try {
             $apiClient = $this->apiHelper->getApiClient($apiKey);
 
-            if (!empty($mollieOrderId) && strpos($mollieOrderId, 'ord_') === 0) {
-                $mollieOrder = $apiClient->orders->get($mollieOrderId);
+            return $resource === PreviousAttemptGuards::RESOURCE_ORDER
+                ? $apiClient->orders->get($attemptId)
+                : $apiClient->payments->get($attemptId);
+        } catch (ApiException) {
+            return null;
+        }
+    }
 
-                if ($mollieOrder->isCanceled()) {
-                    $this->logger->debug(
-                        "Previous Mollie order {$mollieOrderId} is already canceled, skipping cancel before new payment."
-                    );
-                    return null;
-                }
+    /**
+     * The webhook path applies it (order lock, fresh read); a busy order is another request's to apply.
+     */
+    private function applyEarlierAttempt(WC_Order $order, string $attemptId): array
+    {
+        try {
+            $this->mollieOrderService->doPaymentForOrder($order, $attemptId);
+        } catch (OrderLockTimeout) {
+            // Another request holds the order; it applies the payment.
+        }
 
-                if ($mollieOrder->isCreated() || $mollieOrder->isAuthorized() || $mollieOrder->isShipping()) {
-                    $mollieOrder->cancel();
-                    $order->add_order_note(
-                        sprintf(
-                            __(
-                                'Previous pending Mollie payment %s canceled before creating a new one.',
-                                'mollie-payments-for-woocommerce'
-                            ),
-                            $mollieOrderId
-                        )
-                    );
-                    return null;
-                }
+        return ['result' => 'success', 'redirect' => $this->gateway->get_return_url($order)];
+    }
 
-                if ($mollieOrder->isCompleted() || $mollieOrder->isExpired()) {
-                    $this->logger->debug(
-                        "Previous Mollie order {$mollieOrderId} is already completed or expired — no cancellation needed, proceeding with new payment."
-                    );
-                    return null;
-                }
-
-                return $this->activePaymentResponseOrMethodSwitch(
-                    $order,
-                    $mollieOrder->getCheckoutUrl(),
-                    $mollieOrderId
-                );
-            }
-
-            $molliePaymentId = $order->get_meta('_mollie_payment_id', true);
-
-            if (!empty($molliePaymentId) && strpos($molliePaymentId, 'tr_') === 0) {
-                $payment = $apiClient->payments->get($molliePaymentId);
-
-                if ($payment->isCancelable && !$payment->isCanceled() && !$payment->isPaid() && !$payment->isAuthorized()) {
-                    $apiClient->payments->cancel($molliePaymentId);
-                    $order->add_order_note(
-                        sprintf(
-                            __(
-                                'Previous pending Mollie payment %s canceled before creating a new one.',
-                                'mollie-payments-for-woocommerce'
-                            ),
-                            $molliePaymentId
-                        )
-                    );
-                    return null;
-                }
-
-                if ($payment->isPaid() || $payment->isCanceled() || $payment->isExpired() || $payment->isFailed() || $payment->isAuthorized()) {
-                    $this->logger->debug(
-                        "Previous Mollie payment {$molliePaymentId} is already paid, canceled, expired, failed, or authorized — no cancellation needed, proceeding with new payment."
-                    );
-                    return null;
-                }
-
-                return $this->activePaymentResponseOrMethodSwitch(
-                    $order,
-                    $payment->getCheckoutUrl(),
-                    $molliePaymentId
-                );
+    /**
+     * A failed cancel never blocks the new payment.
+     *
+     * @param \Mollie\Api\Resources\Order|Payment $attempt
+     */
+    private function cancelEarlierAttempt(WC_Order $order, string $apiKey, string $attemptId, $attempt): void
+    {
+        try {
+            if ($attempt instanceof Payment) {
+                $this->apiHelper->getApiClient($apiKey)->payments->cancel($attemptId);
+            } else {
+                $attempt->cancel();
             }
         } catch (ApiException $e) {
             $this->logger->debug(
                 "Failed to cancel previous Mollie payment before creating new one: " . $e->getMessage()
             );
+            return;
         }
-
-        return null;
+        $order->add_order_note(
+            sprintf(
+                __(
+                    'Previous pending Mollie payment %s canceled before creating a new one.',
+                    'mollie-payments-for-woocommerce'
+                ),
+                $attemptId
+            )
+        );
     }
 
     /**

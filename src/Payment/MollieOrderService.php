@@ -343,7 +343,16 @@ class MollieOrderService
 
                 $needsPayment = $this->orderNeedsPayment($order);
                 $inLinkedMollieOrder = MolliePaymentAttempt::belongsToLinkedMollieOrder($order, $payment);
-                $verdict = WebhookGuards::decide(true, $tracksThisPayment, $createdForOrder, $status, $needsPayment, $inLinkedMollieOrder);
+                $isSubscriptionObject = function_exists('wcs_is_subscription') && wcs_is_subscription($order);
+                $verdict = WebhookGuards::decide(
+                    true,
+                    $tracksThisPayment,
+                    $createdForOrder,
+                    $status,
+                    $needsPayment,
+                    $inLinkedMollieOrder,
+                    $isSubscriptionObject
+                );
                 $this->logWebhookGuards($order, $verdict, sprintf(
                     'mollie=1 tracks=%d created=%d status=%s needsPayment=%d',
                     (int) $tracksThisPayment,
@@ -352,9 +361,11 @@ class MollieOrderService
                     (int) $needsPayment
                 ));
 
-                if ($verdict === WebhookGuards::PAID_ELSEWHERE) {
+                if ($verdict === WebhookGuards::NOT_PAYABLE || $verdict === WebhookGuards::PAID_ELSEWHERE) {
                     // Its refunds and chargebacks are not the order's money: they must not change the order.
-                    $this->recordPaymentNotApplied($order, $payment);
+                    if (WebhookGuards::tookMoney($status)) {
+                        $this->recordPaymentNotApplied($order, $payment, $verdict);
+                    }
                     return true;
                 }
 
@@ -465,10 +476,10 @@ class MollieOrderService
      *
      * @param Payment|Order $payment
      */
-    private function recordPaymentNotApplied(WC_Order $order, $payment): void
+    private function recordPaymentNotApplied(WC_Order $order, $payment, string $reason): void
     {
         $stored = $this->processRecords->read($order);
-        $record = $stored->withOpen(WebhookGuards::PAID_ELSEWHERE, (string) $payment->id);
+        $record = $stored->withOpen($reason, (string) $payment->id);
         if ($record->open() === $stored->open()) {
             return;
         }
@@ -480,7 +491,7 @@ class MollieOrderService
         $order->add_order_note(strtr(
             /* translators: {payment} payment id, {amount} {currency} its amount, {reason} reason code. */
             __('Mollie payment {payment} ({amount} {currency}) was not applied to this order ({reason}). Check it in your Mollie dashboard and refund it or handle it by hand.', 'mollie-payments-for-woocommerce'),
-            ['{payment}' => (string) $payment->id, '{amount}' => $amount, '{currency}' => $currency, '{reason}' => WebhookGuards::PAID_ELSEWHERE]
+            ['{payment}' => (string) $payment->id, '{amount}' => $amount, '{currency}' => $currency, '{reason}' => $reason]
         ));
         $this->eventLog->warning('payment.not_applied', [
             'order' => $order->get_id(),
@@ -488,6 +499,7 @@ class MollieOrderService
             'status' => (string) $payment->status,
             'amount' => $amount,
             'currency' => $currency,
+            'reason' => $reason,
         ]);
     }
 

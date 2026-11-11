@@ -74,12 +74,26 @@ class RefundProcessor implements RefundProcessorInterface
             throw new Exception(esc_html($error_message));
         }
 
-        $payment_object->refund(
+        $result = $payment_object->refund(
             $wcOrder,
             $order_id,
             $payment_object,
             $amount,
             $reason
         );
+
+        if ($result === true) {
+            return;
+        }
+
+        if (is_wp_error($result)) {
+            throw new Exception(esc_html($result->get_error_message()));
+        }
+
+        throw new Exception(esc_html(sprintf(
+            /* translators: %s: WooCommerce order id */
+            __('Mollie did not confirm the refund for order %s.', 'mollie-payments-for-woocommerce'),
+            $order_id
+        )));
     }
 }

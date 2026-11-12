@@ -10,7 +10,7 @@ use Mollie\WooCommerceTests\Integration\Common\Traits\WebhookOrderFixtures;
 use WC_Order;
 
 /**
- * Orders in the states a refund or a capture starts from, with their payment at the fake Mollie.
+ * Orders in the state a refund starts from, with their payment at the fake Mollie.
  * For classes extending ExpressFlowTestCase.
  */
 trait RefundCaptureFixtures
@@ -71,40 +71,6 @@ trait RefundCaptureFixtures
         return [$paid, $payment['id']];
     }
 
-    /**
-     * An order of that total whose payment Mollie authorised and has not captured, as the webhook
-     * reported it.
-     *
-     * @return array{0: WC_Order, 1: string}
-     */
-    private function authorisedOrderOf(string $method, string $total, ?callable $beforeTheWebhook = null): array
-    {
-        if ($method === 'klarna') {
-            $this->fakeMollie()->setMethods(['ideal', 'creditcard', 'banktransfer', 'paypal', 'applepay', 'klarna']);
-            $this->flushMollieMethodsCache();
-            $this->setGatewaySettingsForTest('klarna', ['enabled' => 'yes']);
-        }
-        $this->newRequest();
-        $order = $this->pendingOrderOf('mollie_wc_gateway_' . $method, $total);
-        if ($beforeTheWebhook !== null) {
-            $beforeTheWebhook($order);
-        }
-        $payment = $this->fakeMollie()->seedPayment([
-            'amount' => ['currency' => 'EUR', 'value' => $this->formattedTotal($order)],
-            'method' => $method,
-            'status' => 'authorized',
-            'captureMode' => 'manual',
-            'metadata' => ['order_id' => $order->get_id()],
-        ]);
-        $order->update_meta_data('_mollie_payment_id', $payment['id']);
-        $order->set_transaction_id($payment['id']);
-        $order->save();
-        $this->assertSame(200, $this->deliverWebhook($payment['id']));
-        $this->newRequest();
-
-        return [$this->fresh($order), $payment['id']];
-    }
-
     private function pendingOrderOf(string $gatewayId, string $total): WC_Order
     {
         $order = $this->pendingOrder($gatewayId);
@@ -112,18 +78,5 @@ trait RefundCaptureFixtures
         $order->save();
 
         return $this->fresh($order);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>> Every capture request Mollie received for the payment.
-     */
-    private function captureRequests(string $paymentId): array
-    {
-        return $this->fakeMollie()->requests('POST', "payments/{$paymentId}/captures");
-    }
-
-    private function submitCaptureAction(WC_Order $order): void
-    {
-        do_action('woocommerce_order_action_mollie_capture_authorized_payment', $order);
     }
 }

@@ -32,7 +32,7 @@ class RefundProcessorTest extends TestCase
 
     /**
      * @scenario A refund the Mollie object does not confirm fails with a reason
-     * Given an order whose Mollie object answers the refund with an error result, false or nothing
+     * Given an order whose Mollie object answers the refund with an error result, false, nothing or another value that is not true
      * When the refund processor hands the refund to that object
      * Then it throws, with the object's own message for an error result,
      * And with a plugin message naming the order otherwise
@@ -84,7 +84,30 @@ class RefundProcessorTest extends TestCase
             ],
             'false' => [static fn () => false, null],
             'nothing' => [static fn () => null, null],
+            'a truthy number' => [static fn () => 1, null],
+            'a truthy string' => [static fn () => 'yes', null],
         ];
+    }
+
+    /**
+     * @scenario A refund the Mollie object confirms is not reported as failed
+     * Given an order whose Mollie object answers the refund with true
+     * When the refund processor hands the refund to that object
+     * Then it returns without throwing
+     *
+     * @test
+     * @group REQ-396
+     */
+    public function it_returns_when_the_payment_object_confirms_the_refund(): void
+    {
+        // Given
+        $processor = $this->processorWhoseMollieObjectAnswers(true);
+
+        // When
+        $processor->refundOrderPayment($this->order(), 10.0, 'Returned');
+
+        // Then
+        $this->addToAssertionCount(1);
     }
 
     /**

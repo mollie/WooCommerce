@@ -203,6 +203,19 @@ final class FakeMollieApi
                 ? ['status' => 200, 'body' => $this->customerResource($state['customers'][$m[1]])]
                 : $this->problem(404, 'Not Found', 'No customer exists with token ' . $m[1] . '.');
         }
+        if ($method === 'GET' && preg_match('#^customers/(cst_[^/]+)/payments(\?.*)?$#', $path, $m)) {
+            if (!isset($state['customers'][$m[1]])) {
+                return $this->problem(404, 'Not Found', 'No customer exists with token ' . $m[1] . '.');
+            }
+            // Newest first, as Mollie lists them.
+            $ofCustomer = array_reverse(array_filter($state['payments'], static function (array $payment) use ($m): bool {
+                return ($payment['customerId'] ?? null) === $m[1];
+            }));
+
+            return ['status' => 200, 'body' => $this->collection('payments', array_map(function (array $payment) use ($state): array {
+                return $this->paymentResource($state, $payment);
+            }, $ofCustomer))];
+        }
         if (preg_match('#^customers/(cst_[^/]+)/mandates$#', $path, $m)) {
             if (!isset($state['customers'][$m[1]])) {
                 return $this->problem(404, 'Not Found', 'No customer exists with token ' . $m[1] . '.');

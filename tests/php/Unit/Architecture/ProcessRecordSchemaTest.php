@@ -18,6 +18,8 @@ class ProcessRecordSchemaTest extends TestCase
         'processed' => [],
         'open' => ['question', 'mollieId'],
         'cancelledBy' => [],
+        'attempts' => ['command', 'count'],
+        'inFlight' => ['command', 'attempt'],
     ];
 
     /**
@@ -46,9 +48,9 @@ class ProcessRecordSchemaTest extends TestCase
             'an unknown section' => [['notes' => []] + $full],
             'a payment status, which Mollie knows' => [['status' => 'paid'] + $full],
             'an order amount, which is no command\'s intent' => [['amount' => ['value' => '49.90', 'currency' => 'EUR']] + $full],
-            // Sections that nothing writes yet: they join the allowlist with their first writer.
-            'attempts, which nothing writes yet' => [['attempts' => []] + $full],
-            'commands in flight, which nothing writes yet' => [['inFlight' => []] + $full],
+            'an attempt carrying a payment id, which Mollie knows' => [self::withEntry($full, 'attempts', ['mollieId' => 'tr_1'])],
+            'a command in flight carrying a status' => [self::withEntry($full, 'inFlight', ['status' => 'open'])],
+            'a command in flight with attempt 0' => [array_replace($full, ['inFlight' => [['command' => 'renewal.charge', 'attempt' => 0]]])],
             'an open question carrying an unknown field' => [self::withEntry($full, 'open', ['email' => 'a@example.com'])],
             'an open question carrying a payment status' => [self::withEntry($full, 'open', ['status' => 'paid'])],
             'a processed entry that is not a string' => [['processed' => [['id' => 'tr_1']]] + $full],
@@ -90,6 +92,8 @@ class ProcessRecordSchemaTest extends TestCase
             'processed' => ['tr_1:canceled', 're_4qqh'],
             'open' => [['question' => 'paid_after_merchant_cancel', 'mollieId' => 'tr_3']],
             'cancelledBy' => 'cleanup',
+            'attempts' => [['command' => 'renewal.charge', 'count' => 1]],
+            'inFlight' => [['command' => 'renewal.charge', 'attempt' => 1]],
         ];
     }
 

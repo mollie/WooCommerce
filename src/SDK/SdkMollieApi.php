@@ -7,7 +7,9 @@ namespace Mollie\WooCommerce\SDK;
 use InvalidArgumentException;
 use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\MollieApiClient;
+use Mollie\Api\Resources\Payment;
 use Mollie\WooCommerce\Log\EventLog;
+use Mollie\WooCommerce\Payment\Rules\PaymentOfOrder;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Values\ExpressSession;
 use Mollie\WooCommerce\Shared\Values\MollieAddress;
@@ -17,6 +19,9 @@ use UnexpectedValueException;
 
 final class SdkMollieApi implements MollieApi
 {
+    // Mollie's largest page: a renewal looks for its own recent payment.
+    private const CUSTOMER_PAYMENTS_PAGE = 250;
+
     private int $callsMade = 0;
 
     public function __construct(
@@ -110,6 +115,51 @@ final class SdkMollieApi implements MollieApi
         );
     }
 
+    public function createRecurringPayment(array $payload, string $idempotencyKey): Payment
+    {
+        $client = $this->client();
+        $client->setIdempotencyKey($idempotencyKey);
+
+        try {
+            return $this->sendLogged('POST', 'payments', $idempotencyKey, static function () use ($client, $payload): Payment {
+                return $client->payments->create($payload);
+            });
+        } catch (ApiException $exception) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the exception message is fixed; Mollie's text stays in refusal()
+            throw MollieCallFailed::fromWrite($exception);
+        } finally {
+            // The SDK resets the key only after a completed request.
+            $client->resetIdempotencyKey();
+        }
+    }
+
+    public function paymentOfOrderForCustomer(string $customerId, int $orderId): ?Payment
+    {
+        if (preg_match('/^cst_[A-Za-z0-9]+$/D', $customerId) !== 1) {
+            throw new InvalidArgumentException('Not a Mollie customer id.');
+        }
+
+        $client = $this->client();
+        try {
+            $payments = $this->sendLogged('GET', 'customers/' . $customerId . '/payments', '', static function () use ($client, $customerId) {
+                return $client->customerPayments->listForId($customerId, null, self::CUSTOMER_PAYMENTS_PAGE);
+            });
+        } catch (ApiException $exception) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
+            throw MollieCallFailed::fromRead($exception);
+        }
+
+        $list = [];
+        foreach ($payments as $payment) {
+            if ($payment instanceof Payment) {
+                $list[] = $payment;
+            }
+        }
+        $index = PaymentOfOrder::indexIn(array_map(fn (Payment $payment): int => $this->orderIdOf($payment), $list), $orderId);
+
+        return $index === null ? null : $list[$index];
+    }
+
     /**
      * @template T
      * @param callable(): T $request
@@ -140,6 +190,16 @@ final class SdkMollieApi implements MollieApi
             }
             $this->log?->step('mollie.called', $fields);
         }
+    }
+
+    private function orderIdOf(Payment $payment): int
+    {
+        $metadata = $payment->metadata ?? null;
+        if (is_object($metadata)) {
+            return (int) ($metadata->order_id ?? 0);
+        }
+
+        return is_array($metadata) ? (int) ($metadata['order_id'] ?? 0) : 0;
     }
 
     /**

@@ -18,6 +18,8 @@ class ProcessRecordTest extends TestCase
         'processed' => [],
         'open' => [],
         'cancelledBy' => null,
+        'attempts' => [],
+        'inFlight' => [],
     ];
 
     /**
@@ -47,6 +49,10 @@ class ProcessRecordTest extends TestCase
             'cancelled by cleanup' => [array_replace(self::EMPTY, ['cancelledBy' => 'cleanup'])],
             'cancelled by the merchant' => [array_replace(self::EMPTY, ['cancelledBy' => 'merchant'])],
             'cancelled by a webhook' => [array_replace(self::EMPTY, ['cancelledBy' => 'webhook'])],
+            'a command sent twice, its second answer unknown' => [array_replace(self::EMPTY, [
+                'attempts' => [['command' => 'renewal.charge', 'count' => 2]],
+                'inFlight' => [['command' => 'renewal.charge', 'attempt' => 2]],
+            ])],
         ];
     }
 
@@ -151,5 +157,37 @@ class ProcessRecordTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         ProcessRecord::empty()->withCancelledBy('customer');
+    }
+
+    /**
+     * Scenario: a command's attempts are counted and an unanswered one is remembered until closed
+     *   Given an empty record
+     *   When renewal.charge is sent as attempt 1, then closed
+     *   Then its count stays 1 and nothing is in flight; other commands are untouched
+     */
+    public function testCountsAttemptsAndClosesAnAttemptInFlight(): void
+    {
+        $sent = ProcessRecord::empty()->withAttempts('renewal.charge', 1)->withInFlight('renewal.charge', 1);
+
+        $closed = $sent->withoutInFlight('renewal.charge');
+
+        self::assertSame(1, $sent->inFlight('renewal.charge'));
+        self::assertNull($closed->inFlight('renewal.charge'));
+        self::assertSame(1, $closed->attempts('renewal.charge'));
+        self::assertSame(0, $closed->attempts('refund.create'));
+        self::assertSame(2, $closed->withAttempts('renewal.charge', 2)->attempts('renewal.charge'));
+    }
+
+    /**
+     * Scenario: an attempt number below 1 cannot be recorded
+     *   Given an empty record
+     *   When attempt 0 is put in flight
+     *   Then it fails
+     */
+    public function testRefusesAnAttemptBelowOne(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        ProcessRecord::empty()->withInFlight('renewal.charge', 0);
     }
 }

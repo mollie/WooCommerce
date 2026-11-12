@@ -17,9 +17,22 @@ final class MollieCallFailed extends RuntimeException
     public const OUTAGE = 'outage';
     public const NOT_FOUND = 'not_found';
 
-    private function __construct(private string $kind)
+    private function __construct(private string $kind, private string $refusal = '')
     {
         parent::__construct('The Mollie call failed: ' . $kind . '.');
+    }
+
+    /**
+     * A 4xx other than 429 is a refusal (Mollie did not act); no answer, 5xx and 429 leave the outcome unknown.
+     */
+    public static function fromWrite(Throwable $error): self
+    {
+        $code = (int) $error->getCode();
+        if ($code >= 400 && $code < 500 && $code !== 429) {
+            return new self(self::VALIDATION, $error->getMessage());
+        }
+
+        return self::fromThrowable($error);
     }
 
     public static function fromThrowable(Throwable $error): self
@@ -45,5 +58,13 @@ final class MollieCallFailed extends RuntimeException
     public function kind(): string
     {
         return $this->kind;
+    }
+
+    /**
+     * Mollie's own words for a refused write; empty for anything else. For an order note only.
+     */
+    public function refusal(): string
+    {
+        return $this->refusal;
     }
 }

@@ -14,6 +14,7 @@ use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
+use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Mollie\WooCommerce\Subscription\MollieSepaRecurringGatewayHandler;
 use Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler;
 use Psr\Container\ContainerInterface;
@@ -50,6 +51,8 @@ class DeprecatedGatewayBuilder
         if (empty($paymentMethods)) {
             return $gateways;
         }
+        $chargeRenewal = $container->get(ChargeRenewal::class);
+        assert($chargeRenewal instanceof ChargeRenewal);
         $enabledAtMollie = $container->get('gateway.paymentMethodsEnabledAtMollie');
         //we are using only the methods that are available and after feature flag
         foreach ($paymentMethods as $paymentMethod) {
@@ -75,7 +78,8 @@ class DeprecatedGatewayBuilder
                     $paymentFactory,
                     $pluginId,
                     $apiHelper,
-                    $webhookSecret
+                    $webhookSecret,
+                    $chargeRenewal
                 );
             } elseif ($paymentMethod->getProperty('Subscription')) {
                 $gateways[$key] = new MollieSubscriptionGatewayHandler(
@@ -91,7 +95,8 @@ class DeprecatedGatewayBuilder
                     $paymentFactory,
                     $pluginId,
                     $apiHelper,
-                    $webhookSecret
+                    $webhookSecret,
+                    $chargeRenewal
                 );
             } else {
                 $gateways[$key] = new MolliePaymentGatewayHandler(

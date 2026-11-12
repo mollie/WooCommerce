@@ -8,6 +8,16 @@ use Mollie\WooCommerceTests\TestCase;
 class WC_Order
 {
 
+    // OrderLock's fresh read asks for these.
+    public static function generate_meta_cache_key($id = 0, $cache_group = '')
+    {
+        return '';
+    }
+
+    public function get_data_store()
+    {
+    }
+
     public function get_order_key()
     {
     }

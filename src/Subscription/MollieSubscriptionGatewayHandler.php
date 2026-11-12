@@ -298,7 +298,18 @@ class MollieSubscriptionGatewayHandler extends MolliePaymentGatewayHandler
             $freshMandateFromRestore = !empty($restoreResult['mandate_id']);
 
             // Under the renewal order's lock, the flow asks Mollie about earlier charges; it calls this only when it charges.
-            $outcome = $this->chargeRenewal->run($renewal_order_id, (string) $customer_id, function () use ($renewal_order_id, $customer_id, $mollieApiClient, $mandateId, $isRenewalMethodDirectDebit, $data, $renewalOrderMethod, $gateway, $freshMandateFromRestore, $validMandate): array {
+            $outcome = $this->chargeRenewal->run($renewal_order_id, (string) $customer_id, function () use (
+                $renewal_order_id,
+                $customer_id,
+                $mollieApiClient,
+                $mandateId,
+                $isRenewalMethodDirectDebit,
+                $data,
+                $renewalOrderMethod,
+                $gateway,
+                $freshMandateFromRestore,
+                $validMandate
+            ): array {
                 try {
                     if ($freshMandateFromRestore) {
                         $this->logger->debug("{$gateway->id}: Using fresh mandate {$mandateId} without validation for renewal order {$renewal_order_id}");

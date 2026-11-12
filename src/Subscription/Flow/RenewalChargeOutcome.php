@@ -20,8 +20,7 @@ final class RenewalChargeOutcome
 
     private function __construct(
         private string $kind,
-        private ?Payment $payment = null,
-        private string $refusal = ''
+        private ?Payment $payment = null
     ) {
     }
 
@@ -30,9 +29,9 @@ final class RenewalChargeOutcome
         return new self(self::CREATED, $payment);
     }
 
-    public static function refused(string $refusal): self
+    public static function refused(): self
     {
-        return new self(self::REFUSED, null, $refusal);
+        return new self(self::REFUSED);
     }
 
     public static function skipped(): self
@@ -71,13 +70,5 @@ final class RenewalChargeOutcome
     public function payment(): ?Payment
     {
         return $this->payment;
-    }
-
-    /**
-     * Mollie's words for a refused charge; for the order note only.
-     */
-    public function refusal(): string
-    {
-        return $this->refusal;
     }
 }

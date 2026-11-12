@@ -143,7 +143,7 @@ final class ChargeRenewal
                 $this->closeAttempt($order);
                 $this->markFailed($order, $failed->refusal());
 
-                return RenewalChargeOutcome::refused($failed->refusal());
+                return RenewalChargeOutcome::refused();
             }
             $this->log->warning('renewal.outcome_unknown', ['order' => $order->get_id(), 'key' => $key, 'kind' => $failed->kind()]);
             $this->markFailed(
@@ -164,9 +164,6 @@ final class ChargeRenewal
         return $value ? 'yes' : 'no';
     }
 
-    /**
-     * The failed status and its note, as the gateway handler wrote them before.
-     */
     private function markFailed(WC_Order $order, string $reason): void
     {
         /* translators: Placeholder 1: Payment method title */

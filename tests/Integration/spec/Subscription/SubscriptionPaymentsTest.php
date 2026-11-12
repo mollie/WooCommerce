@@ -206,47 +206,35 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
     /**
      * Scenario: paying the subscription itself on order-pay does not settle a failed renewal
      *   Given an on-hold subscription paid by card whose last renewal order has failed
-     *   And the customer opens the order-pay page of the subscription itself, with its order key
-     *   When the customer pays it with a Mollie gateway and Mollie reports the payment paid
-     *   Then the failed renewal order is still failed and the subscription is still on hold
-     *   And Mollie was never asked for a payment smaller than the renewal total
+     *   And the customer submits the order-pay form of the subscription itself, with its order key, choosing the Mollie card method
+     *   When WooCommerce handles the form and Mollie reports every payment it was asked for as paid
+     *   Then WooCommerce refuses the method as invalid and Mollie was never asked for a payment
+     *   And the failed renewal order is still failed and the subscription is still on hold
      *
      * @test
      * @group REQ-456
+     * @covers \Mollie\WooCommerce\Gateway\GatewayModule::disableMollieOnPaymentMethodChange
      * @covers \Mollie\WooCommerce\Payment\PaymentProcessor::processPayment
-     * @covers \Mollie\WooCommerce\Payment\Webhooks\WebhookHandler::onWebhookPaid
      */
     public function it_keeps_a_failed_renewal_unpaid_when_the_subscription_is_paid_on_order_pay(): void
     {
         // Given
-        [$subscription, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
-        $renewal->update_status('failed');
-        $subscription = wcs_get_subscription($subscription->get_id());
-        $subscription->update_status('on-hold');
-        $subscription = wcs_get_subscription($subscription->get_id());
-        $this->assertTrue($subscription->needs_payment(), 'WooCommerce must offer the subscription for payment.');
-        $renewalTotal = $this->formattedTotal($renewal);
-        $gateways = WC()->payment_gateways()->payment_gateways();
-        $this->assertArrayHasKey('mollie_wc_gateway_creditcard', $gateways);
+        [$subscription, $renewal] = $this->subscriptionOnHoldAfterAFailedRenewal();
+        wc_clear_notices();
+        $this->addTestFilter('wp_redirect', static function (): void {
+            throw new \RuntimeException('pay_action redirected after a successful payment');
+        });
 
-        global $wp;
-        $queryVarsBackup = $wp->query_vars;
-        $wp->query_vars['order-pay'] = (string) $subscription->get_id();
-        try {
-            // When
-            $gateways['mollie_wc_gateway_creditcard']->process_payment($subscription->get_id());
-            foreach (array_keys($this->fakeMollie()->payments()) as $paymentId) {
-                $this->fakeMollie()->setPaymentStatus((string) $paymentId, 'paid');
-                $this->deliverWebhook((string) $paymentId);
-            }
-        } finally {
-            $wp->query_vars = $queryVarsBackup;
+        // When
+        $this->submitOrderPayForm($subscription, 'mollie_wc_gateway_creditcard');
+        foreach (array_keys($this->fakeMollie()->payments()) as $paymentId) {
+            $this->fakeMollie()->setPaymentStatus((string) $paymentId, 'paid');
+            $this->deliverWebhook((string) $paymentId);
         }
 
         // Then
-        foreach ($this->fakeMollie()->requests('POST', 'payments') as $request) {
-            $this->assertSame($renewalTotal, $request['body']['amount']['value']);
-        }
+        $this->assertContains('Invalid payment method.', array_column(wc_get_notices('error'), 'notice'));
+        $this->assertSame([], $this->fakeMollie()->requests('POST', 'payments'));
         $this->assertSame('failed', $this->fresh($renewal)->get_status());
         $this->assertSame('on-hold', wcs_get_subscription($subscription->get_id())->get_status());
     }
@@ -254,8 +242,9 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
     /**
      * Scenario: no Mollie gateway is offered on the order-pay page of a subscription object
      *   Given an on-hold subscription whose last renewal order failed
-     *   When the gateways are listed for the order-pay page of the renewal order, then of the subscription itself
-     *   Then the renewal order is offered the Mollie card gateway
+     *   And an ordinary pending order paid by card
+     *   When the gateways are listed for the order-pay page of the ordinary order, of the renewal order, then of the subscription itself
+     *   Then the ordinary order and the renewal order are offered the Mollie card gateway
      *   And the subscription itself is offered no Mollie gateway
      *
      * The subscription object (shop_subscription) is a different object from its renewal order; only the
@@ -269,8 +258,12 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
     {
         // Given
         [$subscription, $renewal] = $this->subscriptionOnHoldAfterAFailedRenewal();
+        $ordinary = $this->pendingOrder('mollie_wc_gateway_creditcard');
 
         // When
+        $forOrdinary = $this->onOrderPayOf($ordinary->get_id(), static function (): array {
+            return WC()->payment_gateways()->get_available_payment_gateways();
+        });
         $forRenewal = $this->onOrderPayOf($renewal->get_id(), static function (): array {
             return WC()->payment_gateways()->get_available_payment_gateways();
         });
@@ -279,6 +272,7 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         });
 
         // Then
+        $this->assertArrayHasKey('mollie_wc_gateway_creditcard', $forOrdinary);
         $this->assertArrayHasKey('mollie_wc_gateway_creditcard', $forRenewal);
         $this->assertSame([], $this->mollieGatewayIds($forSubscription));
     }
@@ -315,28 +309,30 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
     }
 
     /**
-     * Scenario: a paid Mollie payment that names a subscription object settles nothing
+     * Scenario: a paid or authorized Mollie payment that names a subscription object settles nothing
      *   Given an on-hold subscription whose last renewal order failed
-     *   And a paid zero-amount first payment at Mollie whose metadata names the subscription itself
+     *   And a paid or authorized zero-amount first payment at Mollie whose metadata names the subscription itself
      *   And whose redirect URL names the subscription, as the plugin creates it: the webhook finds a subscription object only through it
      *   When Mollie calls the webhook for that payment twice
      *   Then the renewal order is still failed and the subscription is still on hold
      *   And the subscription has exactly one note naming the payment as not applied (not_payable)
+     *   And payment.not_applied is written once, with the reason not_payable
      *
      * REQ-new:subscription-object-not-payable; the second delivery is the redelivery case (R-29).
      *
      * @test
      * @group REQ-456
+     * @dataProvider moneyTakenStatuses
      * @covers \Mollie\WooCommerce\Payment\MollieOrderService
      */
-    public function it_leaves_subscription_and_renewal_unchanged_when_a_paid_payment_names_the_subscription(): void
+    public function it_leaves_subscription_and_renewal_unchanged_when_a_paid_payment_names_the_subscription(string $status): void
     {
         // Given
         [$subscription, $renewal, $customer] = $this->subscriptionOnHoldAfterAFailedRenewal();
         $payment = $this->fakeMollie()->seedPayment([
             'amount' => ['currency' => 'EUR', 'value' => '0.00'],
             'method' => 'creditcard',
-            'status' => 'paid',
+            'status' => $status,
             'sequenceType' => 'first',
             'customerId' => $customer['id'],
             'metadata' => ['order_id' => $subscription->get_id()],
@@ -361,6 +357,23 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
             return stripos($note, 'not_payable') !== false;
         });
         $this->assertCount(1, $notApplied);
+        $events = array_values(array_filter($this->logger()->records(), static function (array $record): bool {
+            return $record['message'] === 'payment.not_applied';
+        }));
+        $this->assertCount(1, $events);
+        $this->assertSame('not_payable', $events[0]['context']['reason'] ?? null);
+        $this->assertSame($subscription->get_id(), $events[0]['context']['order'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function moneyTakenStatuses(): array
+    {
+        return [
+            'paid' => ['paid'],
+            'authorized' => ['authorized'],
+        ];
     }
 
     /**
@@ -442,6 +455,36 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
             return $callback();
         } finally {
             $wp->query_vars = $queryVarsBackup;
+        }
+    }
+
+    /**
+     * Runs WooCommerce's order-pay form handler as a POST from the order-pay page of $order.
+     */
+    private function submitOrderPayForm(WC_Order $order, string $gatewayId): void
+    {
+        $postBackup = $_POST;
+        $getBackup = $_GET;
+        $requestBackup = $_REQUEST;
+        $_POST = [
+            'woocommerce_pay' => '1',
+            'payment_method' => $gatewayId,
+            'woocommerce-pay-nonce' => wp_create_nonce('woocommerce-pay'),
+        ];
+        $_GET = ['key' => $order->get_order_key()];
+        $_REQUEST = array_merge($_GET, $_POST);
+        $bufferLevel = ob_get_level();
+        try {
+            $this->onOrderPayOf($order->get_id(), static function (): void {
+                \WC_Form_Handler::pay_action();
+            });
+        } finally {
+            while (ob_get_level() > $bufferLevel) {
+                ob_end_clean();
+            }
+            $_POST = $postBackup;
+            $_GET = $getBackup;
+            $_REQUEST = $requestBackup;
         }
     }
 

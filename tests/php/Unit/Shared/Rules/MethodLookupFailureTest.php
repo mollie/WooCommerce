@@ -18,7 +18,8 @@ class MethodLookupFailureTest extends TestCase
      * Given a method lookup failed with an error code and a backup list is or is not stored,
      * When the plugin decides what to serve,
      * Then a transport error, a 429 or a 5xx serves the backup when one exists,
-     *      and every other code, or no backup, serves no method.
+     *      and every other code (a refused key, a bad request), or no backup, serves no method,
+     *      so a genuine problem is never hidden behind old data.
      *
      * @dataProvider failures
      * @group REQ-TBD-056

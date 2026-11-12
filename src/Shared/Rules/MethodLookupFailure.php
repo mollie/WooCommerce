@@ -5,11 +5,7 @@ declare(strict_types=1);
 namespace Mollie\WooCommerce\Shared\Rules;
 
 /**
- * What to offer after a Mollie method lookup failed.
- *
- * Only a temporary failure (transport error, rate limit, server error) may serve the last
- * successful list; any other error (a refused key, a bad request) offers no method, so a
- * genuine problem is never hidden behind old data.
+ * Only a temporary failure may serve the last good list, so a refused key is never hidden behind old data.
  */
 final class MethodLookupFailure
 {

@@ -7,12 +7,7 @@ namespace Mollie\WooCommerce\Shared;
 use Mollie\WooCommerce\Shared\Rules\MethodLookupFailure;
 
 /**
- * The stored copies of Mollie's method lists.
- *
- * A success is kept for an hour (the normal copy) and for a day as a backup. After a failed
- * lookup the list to offer is kept for RETRY_AFTER_FAILURE seconds, then Mollie is asked again.
- * A forced refresh raises a generation number that is part of every backup name, so no backup
- * written before it (for example under a previous API key) is served again.
+ * Mollie's method lists: an hourly copy, a day-long backup, and a generation that a forced refresh raises to retire old backups.
  */
 final class MethodListCache
 {
@@ -22,7 +17,7 @@ final class MethodListCache
     /**
      * @return array|false the stored list, or false when nothing fresh is stored
      */
-    public function read(string $transientId)
+    public function read(string $transientId): array|false
     {
         $methods = get_transient($transientId);
 

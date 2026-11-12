@@ -100,6 +100,7 @@ class SharedDataDictionary
         'mollie_tracks_api_keys_viewed',
         'mollie_tracks_plugin_activated_tracked',
         'mollie_tracks_plugin_activated',
+        'mollie-wc-method-list-generation',
     ];
     public const DB_VERSION_PARAM_NAME = 'mollie-db-version';
     public const PLUGIN_VERSION_PARAM_NAME = 'mollie-plugin-version';

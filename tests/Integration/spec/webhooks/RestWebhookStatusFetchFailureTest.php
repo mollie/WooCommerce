@@ -46,9 +46,10 @@ class RestWebhookStatusFetchFailureTest extends ExpressFlowTestCase
      * @scenario Mollie cannot be asked for the status of a paid payment
      *   Given a pending order whose Mollie payment is paid at Mollie
      *   And the order is found by its payment id, or only by the metadata of its Mollie order
-     *   And Mollie answers the status lookup with an error (outage, rate limit) or not at all
+     *   And Mollie answers one of the webhook's status lookups with an error (outage, rate limit) or not at all:
+     *     the one that processes the order, or, for an order named by metadata, the earlier ones that find it
      *   When Mollie calls the REST webhook with the shop's secret
-     *   Then the webhook is answered 503, so Mollie delivers it again
+     *   Then the webhook stops at the failed lookup and is answered 503, so Mollie delivers it again
      *   And the order is left exactly as it was, waiting for that delivery
      *   And one webhook.failed event names the payment and the kind of failure
      *
@@ -61,24 +62,25 @@ class RestWebhookStatusFetchFailureTest extends ExpressFlowTestCase
     public function it_asks_mollie_to_retry_when_the_payment_status_cannot_be_fetched(
         string $foundBy,
         int $mollieStatus,
-        string $kind
+        string $kind,
+        int $failingLookup
     ): void {
         // Given
-        [$order, $mollieId, $lookupPath, $lookupsBeforeProcessing] = $foundBy === 'payment id'
+        [$order, $mollieId, $lookupPath] = $foundBy === 'payment id'
             ? $this->orderTrackedToPaidPayment()
             : $this->orderNamedOnlyByPaidMollieOrder();
         $before = $this->freshState($order);
         $notesBefore = $this->notes($order);
-        $this->fakeMollie()->failNext('GET', $lookupPath, $mollieStatus, 'Simulated failure.', null, $lookupsBeforeProcessing);
+        $this->fakeMollie()->failNext('GET', $lookupPath, $mollieStatus, 'Simulated failure.', null, $failingLookup);
 
         // When
         $answer = $this->deliverWebhook($mollieId);
 
         // Then
         $this->assertCount(
-            $lookupsBeforeProcessing + 1,
+            $failingLookup + 1,
             $this->fakeMollie()->requests('GET', $lookupPath),
-            'The webhook reached the status lookup that processes the order, and it failed.'
+            'The webhook asked Mollie up to the lookup that failed, and no further.'
         );
         $this->assertSame(
             503,
@@ -95,17 +97,24 @@ class RestWebhookStatusFetchFailureTest extends ExpressFlowTestCase
     }
 
     /**
-     * @return array<string, array{0: string, 1: int, 2: string}>
+     * The last value is which GET of the resource fails: 0 is the first. An order named by metadata is
+     * looked up three times: for the redirectUrl, for the metadata, then to process the payment.
+     *
+     * @return array<string, array{0: string, 1: int, 2: string, 3: int}>
      */
     public function lookupFailures(): array
     {
         return [
-            'payment id, Mollie outage (503)' => ['payment id', 503, 'outage'],
-            'payment id, Mollie server error (500)' => ['payment id', 500, 'outage'],
-            'payment id, rate limited (429)' => ['payment id', 429, 'rate_limit'],
-            'payment id, no response (timeout, DNS, TLS)' => ['payment id', FakeMollieApi::NO_RESPONSE, 'outage'],
-            'order metadata, Mollie outage (503)' => ['order metadata', 503, 'outage'],
-            'order metadata, rate limited (429)' => ['order metadata', 429, 'rate_limit'],
+            'payment id, Mollie outage (503)' => ['payment id', 503, 'outage', 0],
+            'payment id, Mollie server error (500)' => ['payment id', 500, 'outage', 0],
+            'payment id, rate limited (429)' => ['payment id', 429, 'rate_limit', 0],
+            'payment id, no response (timeout, DNS, TLS)' => ['payment id', FakeMollieApi::NO_RESPONSE, 'outage', 0],
+            'order metadata, redirectUrl lookup, Mollie outage (503)' => ['order metadata', 503, 'outage', 0],
+            'order metadata, redirectUrl lookup, no response' => ['order metadata', FakeMollieApi::NO_RESPONSE, 'outage', 0],
+            'order metadata, metadata lookup, Mollie server error (500)' => ['order metadata', 500, 'outage', 1],
+            'order metadata, metadata lookup, rate limited (429)' => ['order metadata', 429, 'rate_limit', 1],
+            'order metadata, processing lookup, Mollie outage (503)' => ['order metadata', 503, 'outage', 2],
+            'order metadata, processing lookup, rate limited (429)' => ['order metadata', 429, 'rate_limit', 2],
         ];
     }
 
@@ -178,21 +187,20 @@ class RestWebhookStatusFetchFailureTest extends ExpressFlowTestCase
     /**
      * A pending order linked to its paid Mollie payment, found by the payment id.
      *
-     * @return array{0: WC_Order, 1: string, 2: string, 3: int}
+     * @return array{0: WC_Order, 1: string, 2: string}
      */
     private function orderTrackedToPaidPayment(): array
     {
         [$order, $payment] = $this->orderWithPayment('paid');
 
-        return [$order, (string) $payment['id'], 'payments/' . $payment['id'], 0];
+        return [$order, (string) $payment['id'], 'payments/' . $payment['id']];
     }
 
     /**
      * A pending order no Mollie id is linked to yet, named only by its paid Mollie order's metadata and
      * answered without a redirectUrl, as Mollie does for an Apple Pay token order charged at creation.
-     * Before processing, the webhook asks Mollie twice: for the redirectUrl, then for the metadata.
      *
-     * @return array{0: WC_Order, 1: string, 2: string, 3: int}
+     * @return array{0: WC_Order, 1: string, 2: string}
      */
     private function orderNamedOnlyByPaidMollieOrder(): array
     {
@@ -210,6 +218,6 @@ class RestWebhookStatusFetchFailureTest extends ExpressFlowTestCase
         $this->logger()->reset();
         $this->hooksFired = [];
 
-        return [$this->fresh($order), (string) $mollieOrder['id'], 'orders/' . $mollieOrder['id'], 2];
+        return [$this->fresh($order), (string) $mollieOrder['id'], 'orders/' . $mollieOrder['id']];
     }
 }

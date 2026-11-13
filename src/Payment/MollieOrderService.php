@@ -216,6 +216,7 @@ class MollieOrderService
      * @param string $payment_object_id
      * @return void
      * @throws OrderLockTimeout
+     * @throws MollieCallFailed
      */
     public function onWebhookActionFallback(string $order_id, string $key, string $payment_object_id)
     {
@@ -1222,6 +1223,9 @@ class MollieOrderService
         return isset($queryParams['order_id']) ? sanitize_text_field($queryParams['order_id']) : '';
     }
 
+    /**
+     * @throws MollieCallFailed Mollie could not be asked for the payment (any error but 404).
+     */
     public function getRedirectUrlFromPaymentObject($transactionID): string
     {
         try {
@@ -1236,7 +1240,7 @@ class MollieOrderService
             $this->logger->debug($exception->getMessage());
             return '';
         }
-        $payment = $payment_object->getPaymentObject($payment_object->data());
+        $payment = $this->paymentAtMollie($payment_object);
         if (!$payment) {
             $this->logger->debug(__METHOD__ . ": payment $transactionID not found.", [true]);
             return '';
@@ -1254,6 +1258,8 @@ class MollieOrderService
      * calls at once, before the checkout request has linked it, and answers a token order without a
      * redirectUrl. The data comes from Mollie, which the plugin just asked; payments (tr_) are never
      * matched this way (UnlinkedPaymentMatch).
+     *
+     * @throws MollieCallFailed Mollie could not be asked for the order (any error but 404).
      */
     public function orderNamedByPayment(string $transactionID): ?WC_Order
     {
@@ -1262,7 +1268,7 @@ class MollieOrderService
         if ($isMollieOrder) {
             try {
                 $paymentObject = $this->paymentFactory->getPaymentObject($transactionID);
-                $mollieOrder = $paymentObject ? $paymentObject->getPaymentObject($paymentObject->data()) : null;
+                $mollieOrder = $paymentObject ? $this->paymentAtMollie($paymentObject) : null;
             } catch (ApiException $exception) {
                 return null;
             }

@@ -306,6 +306,7 @@ class PaymentModule implements ServiceModule, ExecutableModule
             return;
         }
 
+        $order = $this->settlePaidReturn($order);
         $redirect_url = $mollieGatewayHelper->getReturnRedirectUrlForOrder($order);
 
         // Add utm_nooverride query string
@@ -315,6 +316,25 @@ class PaymentModule implements ServiceModule, ExecutableModule
 
         wp_safe_redirect($redirect_url);
         die;
+    }
+
+    /**
+     * A failed order whose retry Mollie paid is settled on return, before the thank-you page says it was declined.
+     */
+    public function settlePaidReturn(WC_Order $order): WC_Order
+    {
+        if (!$order->has_status('failed')) {
+            return $order;
+        }
+        $mollieOrderService = $this->container->get(MollieOrderService::class);
+        try {
+            $mollieOrderService->doPaymentForOrder($order, '', true);
+        } catch (OrderLockTimeout) {
+            return $order;
+        }
+        $fresh = wc_get_order($order->get_id());
+
+        return $fresh instanceof WC_Order ? $fresh : $order;
     }
 
     /**

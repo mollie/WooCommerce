@@ -16,6 +16,7 @@ use Mollie\WooCommerce\Gateway\GatewayModule;
 use Mollie\WooCommerce\Gateway\Refund\OrderItemsRefunder;
 use Mollie\WooCommerce\Gateway\Refund\RefundLineItemsBuilder;
 use Mollie\WooCommerce\Gateway\Refund\RefundProcessor;
+use Mollie\WooCommerce\Gateway\Rules\LegacyKlarna;
 use Mollie\WooCommerce\Gateway\Surcharge;
 use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Notice\AdminNotice;
@@ -285,6 +286,14 @@ return static function (): array {
                 $isBillieEnabled = $billie->getProperty('enabled') === 'yes';
             }
             return $isSettingsOrderApi && $isBillieEnabled;
+        },
+        'gateway.legacyKlarnaCanBeActive' => static function (ContainerInterface $container): callable {
+            return static function (string $methodId) use ($container): bool {
+                $settings = $container->get('settings.settings_helper');
+                assert($settings instanceof Settings);
+
+                return LegacyKlarna::canBeActive($methodId, $settings->isOrderApiSetting());
+            };
         },
         'payment_request_validators' => static function (ContainerInterface $container): callable {
             return static function (string $gatewayId) use ($container): callable {

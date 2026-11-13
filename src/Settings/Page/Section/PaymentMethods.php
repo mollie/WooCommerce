@@ -216,6 +216,13 @@ class PaymentMethods extends AbstractSection
                     esc_html(__('Activate Payment Method', 'mollie-payments-for-woocommerce'))
                     . '</a>';
         }
+        $legacyKlarnaCanBeActive = $this->container->get('gateway.legacyKlarnaCanBeActive');
+        if (!$legacyKlarnaCanBeActive((string) $paymentMethodId)) {
+            $messageOrLink .= '<span class="mollie-settings-pm__api-note">' . esc_html(__(
+                'This method works only with the Orders API. It cannot be active in WooCommerce while the Payments API is selected.',
+                'mollie-payments-for-woocommerce'
+            )) . '</span>';
+        }
         $iconProvider = $paymentMethod->paymentMethodIconProvider($this->container);
         $icon = $iconProvider->provideIcons()[0];
 

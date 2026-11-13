@@ -93,6 +93,36 @@ class PaymentLinesTest extends TestCase
         self::assertSame(0.0, (float) $result['vatAmount']);
     }
 
+    /**
+     * @scenario a line's VAT rate is sent as a two-decimal string, never as a float expansion (PIWOO-955)
+     *   Given a rate value as the line-item builder computes it
+     *   When the shared trait formats it for the Mollie request
+     *   Then it is a string with exactly two decimals, a dot and no thousands separator
+     *
+     * @dataProvider provide_vat_rates
+     * @covers \Mollie\WooCommerce\Payment\LineItems\LineItemPriceCalculationTrait::formatVatRate
+     * @group REQ-TBD-955
+     */
+    public function test_format_vat_rate_returns_two_decimal_string(float $rate, string $expected): void
+    {
+        // When
+        $result = $this->callPrivate($this->sut, 'formatVatRate', $rate);
+
+        // Then
+        self::assertSame($expected, $result);
+    }
+
+    public function provide_vat_rates(): array
+    {
+        return [
+            'shipping 7 % after round(ratio, 4) * 100' => [7.000000000000001, '7.00'],
+            'product 19.01 % expanded'                 => [19.009999999999998, '19.01'],
+            'whole rate'                               => [19.0, '19.00'],
+            'one decimal'                              => [5.5, '5.50'],
+            'zero rate'                                => [0.0, '0.00'],
+        ];
+    }
+
     private function callPrivate(object $obj, string $method, ...$args)
     {
         $reflection = new \ReflectionMethod($obj, $method);

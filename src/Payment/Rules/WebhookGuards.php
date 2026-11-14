@@ -11,6 +11,7 @@ final class WebhookGuards
     public const SETTLED = 'settled';
     public const PROCESS = 'process';
     public const PAID_ELSEWHERE = 'paid_elsewhere';
+    public const AMOUNT_MISMATCH = 'amount_mismatch';
     public const NOT_PAYABLE = 'not_payable';
 
     // Not 'expired': onWebhookExpired handles an untracked payment itself.
@@ -58,6 +59,7 @@ final class WebhookGuards
         string $paymentStatus,
         bool $needsPayment,
         bool $inLinkedMollieOrder = false,
+        bool $paysOrderTotal = true,
         bool $isSubscriptionObject = false
     ): string {
 
@@ -77,6 +79,10 @@ final class WebhookGuards
             }
 
             return self::SETTLED;
+        }
+        // Money taken for another amount or currency than the order's does not pay the order.
+        if (!$paysOrderTotal && self::tookMoney($paymentStatus)) {
+            return self::AMOUNT_MISMATCH;
         }
 
         return self::PROCESS;

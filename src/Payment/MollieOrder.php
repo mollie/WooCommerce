@@ -67,15 +67,27 @@ class MollieOrder extends MollieObject
     {
         try {
             $testMode = $this->settingsHelper->isTestModeEnabled();
-            $apiKey = $this->settingsHelper->getApiKey();
-            self::$payment = $this->apiHelper->getApiClient($apiKey)->orders->get($paymentId, [ "embed" => "payments,refunds" ]);
 
-            return parent::getPaymentObject($paymentId, $testMode = false, $useCache = true);
+            return $this->fetchPaymentObject($paymentId);
         } catch (ApiException $e) {
             $this->logger->debug(__CLASS__ . __FUNCTION__ . ": Could not load payment $paymentId (" . ( $testMode ? 'test' : 'live' ) . "): " . $e->getMessage() . ' (' . get_class($e) . ')');
         }
 
         return null;
+    }
+
+    /**
+     * Asks Mollie for the order with its payments and refunds; a failed call is thrown, with Mollie's
+     * HTTP status as its code.
+     *
+     * @throws ApiException
+     */
+    public function fetchPaymentObject($paymentId)
+    {
+        $apiKey = $this->settingsHelper->getApiKey();
+        self::$payment = $this->apiHelper->getApiClient($apiKey)->orders->get($paymentId, [ "embed" => "payments,refunds" ]);
+
+        return parent::getPaymentObject($paymentId, false, true);
     }
 
     /**

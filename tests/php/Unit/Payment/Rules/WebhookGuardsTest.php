@@ -169,17 +169,131 @@ class WebhookGuardsTest extends TestCase
     }
 
     /**
+     * Scenario: a payment for a subscription object is never payable, whatever Mollie says
+     *   Given a Mollie gateway, a payment status, tracking and needs-payment facts
+     *   And whether the order the payment names is a subscription object
+     *   When decide() runs
+     *   Then a subscription object gets not_payable, and the same facts for an ordinary order keep their verdict
+     *   And a non-Mollie gateway stays not_ours
+     *
+     * REQ-new:subscription-object-not-payable.
+     *
+     * @group REQ-456
+     * @dataProvider subscriptionObjectCases
+     * @covers \Mollie\WooCommerce\Payment\Rules\WebhookGuards::decide
+     */
+    public function testDecideRefusesASubscriptionObjectWhateverTheStatus(
+        bool $isMollieGateway,
+        bool $tracksThisPayment,
+        string $paymentStatus,
+        bool $needsPayment,
+        bool $isSubscriptionObject,
+        string $expected
+    ): void {
+
+        $verdict = WebhookGuards::decide(
+            $isMollieGateway,
+            $tracksThisPayment,
+            true,
+            $paymentStatus,
+            $needsPayment,
+            isSubscriptionObject: $isSubscriptionObject
+        );
+
+        self::assertSame($expected, $verdict);
+    }
+
+    /**
+     * @return array<string, array{0: bool, 1: bool, 2: string, 3: bool, 4: bool, 5: string}>
+     */
+    public function subscriptionObjectCases(): array
+    {
+        return [
+            'paid, tracked, subscription object' => [true, true, 'paid', true, true, 'not_payable'],
+            'paid, tracked, ordinary order' => [true, true, 'paid', true, false, 'process'],
+            'authorized, tracked, subscription object' => [true, true, 'authorized', true, true, 'not_payable'],
+            'authorized, tracked, ordinary order' => [true, true, 'authorized', true, false, 'process'],
+            'paid, untracked, subscription object' => [true, false, 'paid', true, true, 'not_payable'],
+            'paid, untracked, ordinary order' => [true, false, 'paid', true, false, 'process'],
+            'paid, needs no payment, subscription object' => [true, true, 'paid', false, true, 'not_payable'],
+            'paid, needs no payment, ordinary order' => [true, true, 'paid', false, false, 'settled'],
+            'failed, tracked, subscription object' => [true, true, 'failed', true, true, 'not_payable'],
+            'failed, tracked, ordinary order' => [true, true, 'failed', true, false, 'process'],
+            'canceled, untracked, subscription object' => [true, false, 'canceled', true, true, 'not_payable'],
+            'canceled, untracked, ordinary order' => [true, false, 'canceled', true, false, 'superseded'],
+            'open, tracked, subscription object' => [true, true, 'open', true, true, 'not_payable'],
+            'expired, tracked, subscription object' => [true, true, 'expired', true, true, 'not_payable'],
+            'not a Mollie gateway, subscription object' => [false, true, 'paid', true, true, 'not_ours'],
+        ];
+    }
+
+    /**
      * Scenario: the verdicts are the logged words
      *   Given the verdict constants
-     *   Then they are not_ours, superseded, settled, paid_elsewhere and process
+     *   Then they are not_ours, superseded, settled, paid_elsewhere, amount_mismatch and process
      *
      * @covers \Mollie\WooCommerce\Payment\Rules\WebhookGuards
      */
     public function testVerdictsAreTheWordsTheStepRecords(): void
     {
         self::assertSame(
-            ['not_ours', 'superseded', 'settled', 'paid_elsewhere', 'process'],
-            [WebhookGuards::NOT_OURS, WebhookGuards::SUPERSEDED, WebhookGuards::SETTLED, WebhookGuards::PAID_ELSEWHERE, WebhookGuards::PROCESS]
+            ['not_ours', 'superseded', 'settled', 'paid_elsewhere', 'amount_mismatch', 'process'],
+            [WebhookGuards::NOT_OURS, WebhookGuards::SUPERSEDED, WebhookGuards::SETTLED, WebhookGuards::PAID_ELSEWHERE, WebhookGuards::AMOUNT_MISMATCH, WebhookGuards::PROCESS]
         );
+    }
+
+    /**
+     * @scenario Only a money-taking payment that does not pay the order total is an amount mismatch
+     *   Given gateway, tracking, created-for-order, status, needs-payment and whether Mollie's amount pays the order total
+     *   When decide() runs
+     *   Then a paid or authorized payment of an order that needs payment and is not paid in full is amount_mismatch
+     *   And every other case keeps the verdict it had before the amount was asked
+     *
+     * @dataProvider amountCases
+     * @group REQ-348
+     * @covers \Mollie\WooCommerce\Payment\Rules\WebhookGuards::decide
+     */
+    public function testDecideReturnsAmountMismatchOnlyForAMoneyTakingPaymentThatDoesNotPayTheTotal(
+        bool $tracksThisPayment,
+        bool $createdForOrder,
+        string $paymentStatus,
+        bool $needsPayment,
+        bool $paysOrderTotal,
+        string $expected
+    ): void {
+
+        $verdict = WebhookGuards::decide(
+            true,
+            $tracksThisPayment,
+            $createdForOrder,
+            $paymentStatus,
+            $needsPayment,
+            false,
+            $paysOrderTotal
+        );
+
+        self::assertSame($expected, $verdict);
+    }
+
+    /**
+     * @return array<string, array{0: bool, 1: bool, 2: string, 3: bool, 4: bool, 5: string}>
+     */
+    public function amountCases(): array
+    {
+        return [
+            'paid for the tracked payment, not the order total' => [true, true, 'paid', true, false, 'amount_mismatch'],
+            'authorized for the tracked payment, not the order total' => [true, true, 'authorized', true, false, 'amount_mismatch'],
+            'paid for an untracked payment created for the order, not the order total' => [false, true, 'paid', true, false, 'amount_mismatch'],
+            'paid for the tracked payment, the order total' => [true, true, 'paid', true, true, 'process'],
+            'authorized for the tracked payment, the order total' => [true, true, 'authorized', true, true, 'process'],
+            'open takes no money yet' => [true, true, 'open', true, false, 'process'],
+            'pending takes no money yet' => [true, true, 'pending', true, false, 'process'],
+            'failed for the tracked payment' => [true, true, 'failed', true, false, 'process'],
+            'canceled for the tracked payment' => [true, true, 'canceled', true, false, 'process'],
+            'expired for the tracked payment' => [true, true, 'expired', true, false, 'process'],
+            'duplicate paid delivery on a processed order' => [true, true, 'paid', false, false, 'settled'],
+            'paid for an untracked payment of an order another payment settled' => [false, true, 'paid', false, false, 'paid_elsewhere'],
+            'foreign paid payment' => [false, false, 'paid', true, false, 'superseded'],
+        ];
     }
 }

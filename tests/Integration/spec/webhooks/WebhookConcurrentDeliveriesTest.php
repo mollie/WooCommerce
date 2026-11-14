@@ -10,6 +10,7 @@ use Mollie\WooCommerce\Payment\OrderLock;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerceTests\Integration\Common\Doubles\CanaryData;
 use Mollie\WooCommerceTests\Integration\Common\ExpressFlowTestCase;
+use Mollie\WooCommerceTests\Integration\Common\FakeMollie\FakeMollieApi;
 use Mollie\WooCommerceTests\Integration\Common\Traits\ExpressCheckoutFixtures;
 use Mollie\WooCommerceTests\Integration\Common\Traits\WebhookOrderFixtures;
 use WC_Order;
@@ -395,6 +396,144 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
     }
 
     /**
+     * @scenario The WC-API webhook cannot ask Mollie for the payment's status
+     *   Given a pending order whose Mollie payment is paid at Mollie
+     *   And the order is linked to the payment, or not linked yet (the webhook's fallback finds it by the order id it carries)
+     *   And Mollie answers the status lookup with an error (outage, rate limit) or not at all
+     *   When Mollie calls the WC-API webhook with the shop's secret and the order key
+     *   Then the webhook is answered 503, so Mollie delivers it again
+     *   And the order is left exactly as it was
+     *
+     * @test
+     * @dataProvider lookupFailures
+     * @group REQ-340
+     * @covers \Mollie\WooCommerce\Payment\MollieOrderService::onWebhookAction
+     * @covers \Mollie\WooCommerce\Payment\MollieOrderService::onWebhookActionFallback
+     */
+    public function it_answers_503_on_the_wc_api_webhook_when_the_status_lookup_fails(string $linked, int $mollieStatus): void
+    {
+        // Given
+        [$order, $mollieId, $lookupPath] = $linked === 'linked payment'
+            ? $this->wcApiOrderLinkedToPaidPayment()
+            : $this->wcApiOrderNotLinkedToPaidMollieOrder();
+        $before = $this->freshState($order);
+        $notesBefore = $this->notes($order);
+        $_GET['mollie_webhook_secret'] = CanaryData::WEBHOOK_SECRET;
+        $_GET['order_id'] = (string) $order->get_id();
+        $_GET['key'] = $order->get_order_key();
+        $httpResponse = $this->recordedHttpResponse();
+        $service = $this->legacyWebhookService($mollieId, $httpResponse);
+        $this->fakeMollie()->failNext('GET', $lookupPath, $mollieStatus);
+
+        // When
+        $service->onWebhookAction();
+
+        // Then
+        $this->assertCount(1, $this->fakeMollie()->requests('GET', $lookupPath), 'The webhook asked Mollie once and got no status.');
+        $this->assertSame([503], $httpResponse->codes, 'Mollie retries a webhook answered with anything but 200.');
+        $this->assertSame($before, $this->freshState($order));
+        $this->assertSame($notesBefore, $this->notes($order));
+        $this->assertSame(0, $this->fired('woocommerce_payment_complete'));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: int}>
+     */
+    public function lookupFailures(): array
+    {
+        return [
+            'linked payment, Mollie outage (503)' => ['linked payment', 503],
+            'linked payment, rate limited (429)' => ['linked payment', 429],
+            'linked payment, no response (timeout, DNS, TLS)' => ['linked payment', FakeMollieApi::NO_RESPONSE],
+            'not linked, Mollie outage (503)' => ['not linked', 503],
+        ];
+    }
+
+    /**
+     * @return array{0: WC_Order, 1: string, 2: string}
+     */
+    private function wcApiOrderLinkedToPaidPayment(): array
+    {
+        [$order, $payment] = $this->orderWithPayment('paid');
+
+        return [$order, (string) $payment['id'], 'payments/' . $payment['id']];
+    }
+
+    /**
+     * A pending order no Mollie id is linked to, with a paid Mollie order (ord_ ids are never matched
+     * as express payments, so the webhook goes straight to its fallback).
+     *
+     * @return array{0: WC_Order, 1: string, 2: string}
+     */
+    private function wcApiOrderNotLinkedToPaidMollieOrder(): array
+    {
+        $this->boot();
+        $order = $this->pendingOrder('mollie_wc_gateway_creditcard');
+        $mollieOrder = $this->fakeMollie()->seedOrder([
+            'amount' => ['currency' => 'EUR', 'value' => $this->formattedTotal($order)],
+            'method' => 'creditcard',
+            'status' => 'paid',
+            'paymentStatus' => 'paid',
+            'orderNumber' => (string) $order->get_order_number(),
+            'metadata' => ['order_id' => $order->get_id()],
+        ]);
+        $this->hooksFired = [];
+
+        return [$this->fresh($order), (string) $mollieOrder['id'], 'orders/' . $mollieOrder['id']];
+    }
+
+    /**
+     * @scenario An unpaid-order check cannot ask Mollie for the payment's status
+     *   Given a pending checkout order past its hold-stock time or expiry setting, whose payment is paid at Mollie
+     *   And Mollie answers the status lookup with an outage
+     *   When the plugin's due-date sweep, or WooCommerce's hold-stock cleanup, checks the order
+     *   Then the order is not cancelled: it stays pending with no cancellation note
+     *   And nothing is cancelled at Mollie; the next run looks at the order again
+     *
+     * @test
+     * @dataProvider unpaidOrderChecks
+     * @group REQ-124
+     * @group REQ-380
+     * @covers \Mollie\WooCommerce\Payment\PaymentModule::cancelOrderOnExpiryDate
+     * @covers \Mollie\WooCommerce\Payment\MollieOrderService::checkPaymentForUnpaidOrder
+     */
+    public function it_does_not_cancel_an_unpaid_order_when_the_status_lookup_fails(string $checkedBy): void
+    {
+        // Given
+        $order = $checkedBy === 'due-date sweep' ? $this->orderPastItsExpirySetting() : $this->orderWithPayment('paid')[0];
+        $order->set_created_via('checkout');
+        $order->save();
+        $paymentId = (string) $order->get_meta('_mollie_payment_id');
+        $this->fakeMollie()->failNext('GET', 'payments/' . $paymentId, 503);
+
+        // When
+        $cancelled = null;
+        if ($checkedBy === 'due-date sweep') {
+            do_action(self::CANCEL_UNPAID_ACTION);
+        } else {
+            $cancelled = (bool) apply_filters('woocommerce_cancel_unpaid_order', true, $this->fresh($order));
+        }
+
+        // Then
+        $this->assertSame(1, $this->paymentFetches($paymentId), 'The check asked Mollie once and got no status.');
+        $this->assertNotTrue($cancelled, 'WooCommerce is told not to cancel an order whose payment is unknown.');
+        $this->assertSame('pending', $this->fresh($order)->get_status());
+        $this->assertSame([], $this->notesContaining($order, 'Unpaid order cancelled'));
+        $this->assertSame([], $this->fakeMollie()->requests('DELETE'), 'Nothing is cancelled at Mollie.');
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function unpaidOrderChecks(): array
+    {
+        return [
+            'the plugin\'s due-date sweep' => ['due-date sweep'],
+            'WooCommerce\'s hold-stock cleanup' => ['hold-stock filter'],
+        ];
+    }
+
+    /**
      * Given the order lock is held elsewhere
      * When both webhooks are called unauthenticated
      * Then 401, no Mollie call, no lock wait
@@ -465,6 +604,24 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
         );
 
         return $order;
+    }
+
+    /**
+     * The codes the legacy webhook answered with, in order.
+     *
+     * @return HttpResponse&object{codes: list<int>}
+     */
+    private function recordedHttpResponse(): HttpResponse
+    {
+        return new class extends HttpResponse {
+            /** @var list<int> */
+            public array $codes = [];
+
+            public function setHttpResponseCode($statusCode): void
+            {
+                $this->codes[] = (int) $statusCode;
+            }
+        };
     }
 
     private function holdTheLock(string $orderKey): wpdb

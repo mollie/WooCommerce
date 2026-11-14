@@ -141,7 +141,9 @@ class ForeignPaymentWebhookTest extends IntegrationMockedTestCase
         $new = 'tr_' . uniqid();
         $old = 'tr_' . uniqid();
         $order = $this->pendingOrderLinkedTo($new);
-        $this->mockSuccessfulPaymentGet($old, 'paid', $this->createdForOrder($order->get_id()));
+        $this->mockSuccessfulPaymentGet($old, 'paid', $this->createdForOrder($order->get_id()) + [
+            'amount' => ['value' => number_format((float) $order->get_total(), 2, '.', ''), 'currency' => $order->get_currency()],
+        ]);
         $container = $this->bootstrap();
 
         $this->legacyWebhookRequest($order, $order->get_order_key());
@@ -192,6 +194,7 @@ class ForeignPaymentWebhookTest extends IntegrationMockedTestCase
         $orderB = $this->pendingOrderLinkedTo('tr_' . uniqid());
         $old = 'tr_' . uniqid();
         $this->mockSuccessfulPaymentGet($old, 'paid', $this->createdForOrder($orderA->get_id()) + [
+            'amount' => ['value' => number_format((float) $orderA->get_total(), 2, '.', ''), 'currency' => $orderA->get_currency()],
             'redirectUrl' => add_query_arg(
                 ['order_id' => $orderA->get_id(), 'key' => $orderA->get_order_key()],
                 'https://example.com/return'

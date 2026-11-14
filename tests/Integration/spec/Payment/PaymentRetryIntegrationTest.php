@@ -314,9 +314,14 @@ class PaymentRetryIntegrationTest extends PaymentFlowTestCase
         $double = Mockery::mock('EarlierMollieOrder');
         $double->id = $mollieOrderId;
         $double->resource = 'order';
-
-        foreach (['isCanceled', 'isCreated', 'isAuthorized', 'isShipping', 'isCompleted', 'isExpired'] as $state) {
+        // The status Mollie reports, matching the is*() answer that is true; none true reads as pending.
+        $double->status = 'pending';
+        $statuses = ['isCanceled' => 'canceled', 'isCreated' => 'created', 'isAuthorized' => 'authorized', 'isShipping' => 'shipping', 'isCompleted' => 'completed', 'isExpired' => 'expired'];
+        foreach ($statuses as $state => $status) {
             $double->shouldReceive($state)->andReturn($states[$state] ?? false);
+            if ($states[$state] ?? false) {
+                $double->status = $status;
+            }
         }
         $double->shouldReceive('getCheckoutUrl')->andReturn($this->checkoutUrl($mollieOrderId));
         $double->shouldReceive('cancel')->andReturnUsing(static function () use ($onCancel) {

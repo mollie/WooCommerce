@@ -26,6 +26,9 @@ namespace Mollie\WooCommerceTests\Integration\Common\FakeMollie;
  */
 final class FakeMollieApi
 {
+    /** A failNext() status: the transport answers with a WP_Error instead of an HTTP response. */
+    public const NO_RESPONSE = 0;
+
     public const SESSION_LIFETIME_SECONDS = 900;
 
     private FakeMollieStore $store;
@@ -91,8 +94,15 @@ final class FakeMollieApi
 
         foreach ($state['failures'] as $index => $failure) {
             if ($failure['method'] === $request['method'] && strpos($request['path'], $failure['path']) === 0) {
+                if (($failure['skip'] ?? 0) > 0) {
+                    $state['failures'][$index]['skip'] = $failure['skip'] - 1;
+                    break;
+                }
                 unset($state['failures'][$index]);
                 $state['failures'] = array_values($state['failures']);
+                if ($failure['status'] === self::NO_RESPONSE) {
+                    return ['status' => self::NO_RESPONSE, 'body' => null];
+                }
 
                 return $this->problem($failure['status'], $failure['title'], $failure['detail'], $failure['field']);
             }
@@ -846,9 +856,11 @@ final class FakeMollieApi
     }
 
     /**
-     * Makes the next matching call fail once: an outage (500), a rate limit (429), a rejection.
+     * Makes the next matching call fail once: an outage (500), a rate limit (429), a rejection, or
+     * no response at all (NO_RESPONSE: a timeout, DNS or TLS failure). With $skip, that many matching
+     * calls are answered normally first.
      */
-    public function failNext(string $method, string $pathPrefix, int $status, string $detail = 'Simulated failure.', ?string $field = null): void
+    public function failNext(string $method, string $pathPrefix, int $status, string $detail = 'Simulated failure.', ?string $field = null, int $skip = 0): void
     {
         $titles = [400 => 'Bad Request', 422 => 'Unprocessable Entity', 429 => 'Too Many Requests', 500 => 'Internal Server Error', 503 => 'Service Unavailable'];
         $state = $this->state();
@@ -859,6 +871,7 @@ final class FakeMollieApi
             'title' => $titles[$status] ?? 'Error',
             'detail' => $detail,
             'field' => $field,
+            'skip' => $skip,
         ];
         $this->store->save($state);
     }

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Mollie\WooCommerceTests\Integration\spec\Subscription;
 
 use Mockery;
+use Mollie\WooCommerce\Payment\OrderLock;
 use Mollie\WooCommerce\SDK\IdempotencyKey;
 use Mollie\WooCommerceTests\Integration\Common\ExpressFlowTestCase;
 use Mollie\WooCommerceTests\Integration\Common\Traits\ExpressCheckoutFixtures;
 use Mollie\WooCommerceTests\Integration\Common\Traits\WebhookOrderFixtures;
 use WC_Order;
 use WC_Subscription;
+use wpdb;
 
 /**
  * A subscription paid with Mollie: the first payment at the checkout, which leaves a mandate, and
@@ -210,6 +212,7 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
      *   And the webhook for that payment has not reached the shop, so the order still needs payment
      *   When WooCommerce Subscriptions asks the gateway to pay that renewal order again
      *   Then no second payment is created on the mandate
+     *   And the renewal order keeps its status, its payment and its notes
      *
      * @test
      * @group REQ-457
@@ -226,12 +229,16 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         $linked = $this->fresh($renewal);
         $this->assertTrue($linked->needs_payment(), 'The renewal order must still need payment.');
         $this->fakeMollie()->setPaymentStatus((string) $linked->get_meta('_mollie_payment_id'), 'paid');
+        $before = $this->freshState($linked);
+        $notesBefore = $this->notes($linked);
 
         // When
         do_action($hook, (float) $linked->get_total(), $linked);
 
         // Then
         $this->assertCount(1, $this->fakeMollie()->requests('POST', 'payments'));
+        $this->assertSame($before, $this->freshState($renewal));
+        $this->assertSame($notesBefore, $this->notes($renewal));
     }
 
     /**
@@ -240,6 +247,7 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
      *   And Mollie does not answer the lookup of that payment
      *   When WooCommerce Subscriptions asks the gateway to pay that renewal order again
      *   Then no second payment is created on the mandate
+     *   And the renewal order keeps its status, its payment and its notes
      *
      * @test
      * @group REQ-457
@@ -255,12 +263,16 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         $this->assertCount(1, $this->fakeMollie()->requests('POST', 'payments'), 'The first request must have charged.');
         $linked = $this->fresh($renewal);
         $this->fakeMollie()->failNext('GET', 'payments/' . $linked->get_meta('_mollie_payment_id'), 500);
+        $before = $this->freshState($linked);
+        $notesBefore = $this->notes($linked);
 
         // When
         do_action($hook, (float) $linked->get_total(), $linked);
 
         // Then
         $this->assertCount(1, $this->fakeMollie()->requests('POST', 'payments'));
+        $this->assertSame($before, $this->freshState($renewal));
+        $this->assertSame($notesBefore, $this->notes($renewal));
     }
 
     /**
@@ -281,21 +293,7 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         // Given
         [, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
         $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
-        $loseTheAnswer = static function ($preempt, $args, $url) {
-            $isCreate = strtoupper((string) ($args['method'] ?? '')) === 'POST'
-                && (string) wp_parse_url((string) $url, PHP_URL_PATH) === '/v2/payments';
-
-            return $isCreate && is_array($preempt)
-                ? new \WP_Error('http_request_failed', 'cURL error 28: Operation timed out')
-                : $preempt;
-        };
-        add_filter('pre_http_request', $loseTheAnswer, 2, 3);
-        try {
-            do_action($hook, (float) $renewal->get_total(), $renewal);
-        } finally {
-            remove_filter('pre_http_request', $loseTheAnswer, 2);
-        }
-        $this->assertCount(1, $this->renewalPaymentsAtMollie($renewal), 'Mollie must have created the first payment.');
+        $this->chargeLosingTheAnswer($hook, $renewal);
         $retried = $this->fresh($renewal);
         $this->assertSame('failed', $retried->get_status());
         $this->assertCount(1, $this->notesContaining($retried, 'unknown'));
@@ -345,6 +343,435 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         $this->assertSame($keyOf(1), $created[0]['idempotencyKey']);
         $this->assertSame($keyOf(2), $created[1]['idempotencyKey']);
         $this->assertNotSame($created[0]['idempotencyKey'], $created[1]['idempotencyKey']);
+    }
+
+    /**
+     * Scenario: a second run that takes the lock as the first releases it does not charge again
+     *   Given a card renewal whose scheduled payment is running
+     *   When a second run for the same renewal order gets the order's lock the moment the first lets go of it
+     *   Then the second run finds the payment the first created and creates none
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-454
+     * @covers \Mollie\WooCommerce\Subscription\Flow\ChargeRenewal::run
+     */
+    public function it_does_not_charge_a_renewal_again_when_a_second_run_takes_the_lock_as_the_first_releases_it(): void
+    {
+        // Given
+        [, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        $lockName = OrderLock::lockName((string) $renewal->get_id());
+        $secondRunRan = false;
+        $runAgainAtRelease = function (string $query) use (&$secondRunRan, $lockName, $hook, $renewal): string {
+            if (!$secondRunRan && stripos($query, 'SELECT RELEASE_LOCK(') === 0 && strpos($query, $lockName) !== false) {
+                $secondRunRan = true;
+                do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+            }
+
+            return $query;
+        };
+
+        // When
+        add_filter('query', $runAgainAtRelease);
+        try {
+            do_action($hook, (float) $renewal->get_total(), $renewal);
+        } finally {
+            remove_filter('query', $runAgainAtRelease);
+        }
+
+        // Then
+        $this->assertTrue($secondRunRan, 'The second run never happened, so the scenario proves nothing.');
+        $atMollie = $this->renewalPaymentsAtMollie($renewal);
+        $this->assertCount(1, $atMollie);
+        $this->assertSame((string) array_key_first($atMollie), $this->fresh($renewal)->get_meta('_mollie_payment_id'));
+    }
+
+    /**
+     * Scenario: a payment found at Mollie that could not be linked is found again, not charged again
+     *   Given a card renewal whose charge Mollie accepted but whose answer was lost
+     *   And the retry finds that payment at Mollie, but WooCommerce cannot save it on the renewal order
+     *   When the renewal order is retried once more
+     *   Then Mollie still holds one payment for the renewal order, and the order is linked to it
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     * @covers \Mollie\WooCommerce\Subscription\Flow\ChargeRenewal::run
+     */
+    public function it_does_not_charge_a_renewal_again_when_linking_the_payment_found_at_mollie_failed(): void
+    {
+        // Given
+        [, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        $this->chargeLosingTheAnswer($hook, $renewal);
+        $lostPaymentId = (string) array_key_first($this->renewalPaymentsAtMollie($renewal));
+        $this->backToPending($renewal);
+        $failTheLink = static function ($order) use ($renewal, $lostPaymentId): void {
+            if ($order instanceof WC_Order && $order->get_id() === $renewal->get_id() && $order->get_meta('_mollie_payment_id') === $lostPaymentId) {
+                throw new \RuntimeException('The order could not be saved.');
+            }
+        };
+        add_action('woocommerce_before_order_object_save', $failTheLink);
+        try {
+            do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+        } finally {
+            remove_action('woocommerce_before_order_object_save', $failTheLink);
+        }
+        $this->assertSame(
+            '',
+            (string) $this->fresh($renewal)->get_meta('_mollie_payment_id'),
+            'Linking the found payment must have failed, or the scenario proves nothing.'
+        );
+
+        // When
+        do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+
+        // Then
+        $this->assertSame([$lostPaymentId], array_keys($this->renewalPaymentsAtMollie($renewal)));
+        $this->assertSame($lostPaymentId, $this->fresh($renewal)->get_meta('_mollie_payment_id'));
+    }
+
+    /**
+     * Scenario: a renewal whose only payment at Mollie failed is charged again after a lost answer
+     *   Given a card renewal order linked to a payment Mollie reports as failed
+     *   And a second charge that Mollie never received, so its outcome is unknown to the shop
+     *   When the renewal order is retried
+     *   Then Mollie is asked, holds only the failed payment for the renewal order, and a new payment takes the money
+     *   And the new charge carries the idempotency key of its own attempt, and the renewal order is linked to it
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     * @covers \Mollie\WooCommerce\Subscription\Flow\ChargeRenewal::run
+     */
+    public function it_charges_a_renewal_again_when_the_only_payment_mollie_holds_for_it_failed(): void
+    {
+        // Given
+        [, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        do_action($hook, (float) $renewal->get_total(), $renewal);
+        $failedPaymentId = (string) $this->fresh($renewal)->get_meta('_mollie_payment_id');
+        $this->fakeMollie()->setPaymentStatus($failedPaymentId, 'failed');
+        $this->fakeMollie()->failNext('POST', 'payments', 503);
+        do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+        $this->assertSame([$failedPaymentId], array_keys($this->renewalPaymentsAtMollie($renewal)), 'Mollie must not have received the second charge.');
+        $this->assertCount(1, $this->notesContaining($this->fresh($renewal), 'unknown'));
+        $this->backToPending($renewal);
+
+        // When
+        do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+
+        // Then
+        $atMollie = $this->renewalPaymentsAtMollie($renewal);
+        $this->assertCount(2, $atMollie);
+        $newPaymentId = (string) array_key_last($atMollie);
+        $this->assertSame('paid', $atMollie[$newPaymentId]['status']);
+        $this->assertSame($newPaymentId, $this->fresh($renewal)->get_meta('_mollie_payment_id'));
+        $created = $this->fakeMollie()->requests('POST', 'payments');
+        $this->assertSame(
+            IdempotencyKey::for('subscription.renewal.charge.v1', ['order' => $renewal->get_id(), 'attempt' => 3]),
+            $created[array_key_last($created)]['idempotencyKey']
+        );
+    }
+
+    /**
+     * Scenario: the payment that took the money is adopted, not a newer one that failed
+     *   Given a card renewal whose charge Mollie accepted but whose answer was lost
+     *   And Mollie also holds a newer payment for the same renewal order that failed
+     *   When the renewal order is retried
+     *   Then no payment is created and the renewal order is linked to the payment that took the money
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     * @covers \Mollie\WooCommerce\Subscription\Flow\ChargeRenewal::run
+     */
+    public function it_adopts_the_payment_that_took_the_money_when_a_newer_one_for_the_renewal_failed(): void
+    {
+        // Given
+        [, $renewal, $customer] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        $this->chargeLosingTheAnswer($hook, $renewal);
+        $lostPaymentId = (string) array_key_first($this->renewalPaymentsAtMollie($renewal));
+        $this->fakeMollie()->seedPayment([
+            'amount' => ['currency' => 'EUR', 'value' => $this->formattedTotal($renewal)],
+            'method' => 'creditcard',
+            'status' => 'failed',
+            'sequenceType' => 'recurring',
+            'customerId' => $customer['id'],
+            'metadata' => ['order_id' => $renewal->get_id()],
+        ]);
+        $this->backToPending($renewal);
+
+        // When
+        do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+
+        // Then
+        $this->assertCount(1, $this->fakeMollie()->requests('POST', 'payments'));
+        $this->assertSame($lostPaymentId, $this->fresh($renewal)->get_meta('_mollie_payment_id'));
+    }
+
+    /**
+     * Scenario: the lost payment of a renewal is found behind the customer's newer payments
+     *   Given a card renewal whose charge Mollie accepted but whose answer was lost
+     *   And the customer's payments at Mollie, some newer and some older than the renewal order
+     *   When the renewal order is retried
+     *   Then Mollie's list is read as far as the renewal order goes back
+     *   And no payment is created and the renewal order is linked to the lost payment
+     *
+     * @test
+     * @dataProvider customerHistories
+     * @group REQ-457
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     * @covers \Mollie\WooCommerce\SDK\SdkMollieApi::paymentsOfOrderForCustomer
+     */
+    public function it_finds_the_lost_payment_of_a_renewal_in_a_long_customer_history(int $olderPayments, int $newerPayments): void
+    {
+        // Given
+        [, $renewal, $customer] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        $otherPayment = ['amount' => ['currency' => 'EUR', 'value' => '10.00'], 'customerId' => $customer['id']];
+        $this->fakeMollie()->seedPayments($olderPayments, $otherPayment + ['createdAt' => gmdate('c', time() - 30 * DAY_IN_SECONDS)]);
+        $this->chargeLosingTheAnswer($hook, $renewal);
+        $lostPaymentId = (string) array_key_first($this->renewalPaymentsAtMollie($renewal));
+        $this->fakeMollie()->seedPayments($newerPayments, $otherPayment);
+        $this->backToPending($renewal);
+
+        // When
+        do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+
+        // Then
+        $this->assertSame([$lostPaymentId], array_keys($this->renewalPaymentsAtMollie($renewal)));
+        $this->assertSame($lostPaymentId, $this->fresh($renewal)->get_meta('_mollie_payment_id'));
+    }
+
+    /**
+     * Columns: the customer's payments older than the renewal order, and newer than its lost payment.
+     *
+     * @return array<string, array{0: int, 1: int}>
+     */
+    public function customerHistories(): array
+    {
+        return [
+            'a page of newer payments in front of it' => [0, 250],
+            'more older payments than are ever read' => [1200, 0],
+        ];
+    }
+
+    /**
+     * Scenario: a payment older than the renewal order is not taken for its charge
+     *   Given a customer whose history at Mollie holds a paid payment naming the renewal order's number, made a month before the order existed
+     *   And a charge for the renewal order that Mollie never received, so its outcome is unknown to the shop
+     *   When the renewal order is retried
+     *   Then the old payment is left alone, a new payment takes the money and the renewal order is linked to it
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     * @covers \Mollie\WooCommerce\SDK\SdkMollieApi::paymentsOfOrderForCustomer
+     */
+    public function it_does_not_take_a_payment_older_than_the_renewal_order_for_its_charge(): void
+    {
+        // Given
+        [, $renewal, $customer] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        $older = $this->fakeMollie()->seedPayment([
+            'amount' => ['currency' => 'EUR', 'value' => $this->formattedTotal($renewal)],
+            'method' => 'creditcard',
+            'status' => 'paid',
+            'sequenceType' => 'recurring',
+            'customerId' => $customer['id'],
+            'metadata' => ['order_id' => $renewal->get_id()],
+            'createdAt' => gmdate('c', time() - 30 * DAY_IN_SECONDS),
+        ]);
+        $this->fakeMollie()->failNext('POST', 'payments', 503);
+        do_action($hook, (float) $renewal->get_total(), $renewal);
+        $this->assertSame([$older['id']], array_keys($this->renewalPaymentsAtMollie($renewal)), 'Mollie must not have received the charge.');
+        $this->backToPending($renewal);
+
+        // When
+        do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+
+        // Then
+        $atMollie = $this->renewalPaymentsAtMollie($renewal);
+        $this->assertCount(2, $atMollie);
+        $newPaymentId = (string) array_key_last($atMollie);
+        $this->assertNotSame($older['id'], $newPaymentId);
+        $this->assertSame($newPaymentId, $this->fresh($renewal)->get_meta('_mollie_payment_id'));
+    }
+
+    /**
+     * Scenario: a renewal is not charged when Mollie's list is too long to know whether it was charged
+     *   Given a card renewal whose charge Mollie accepted but whose answer was lost
+     *   And more newer payments of that customer than the shop reads from Mollie
+     *   When the renewal order is retried
+     *   Then no payment is created, and the renewal order keeps its status, its payment and its notes
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     * @covers \Mollie\WooCommerce\SDK\SdkMollieApi::paymentsOfOrderForCustomer
+     */
+    public function it_does_not_charge_a_renewal_when_mollies_list_is_too_long_to_know(): void
+    {
+        // Given
+        [, $renewal, $customer] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        $this->chargeLosingTheAnswer($hook, $renewal);
+        $this->fakeMollie()->seedPayments(1000, ['amount' => ['currency' => 'EUR', 'value' => '10.00'], 'customerId' => $customer['id']]);
+        $this->backToPending($renewal);
+        $before = $this->freshState($renewal);
+        $notesBefore = $this->notes($renewal);
+
+        // When
+        do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
+
+        // Then
+        $this->assertCount(1, $this->renewalPaymentsAtMollie($renewal));
+        $this->assertSame($before, $this->freshState($renewal));
+        $this->assertSame($notesBefore, $this->notes($renewal));
+    }
+
+    /**
+     * Scenario: a renewal Mollie refuses fails with Mollie's reason under the gateway's title
+     *   Given a card renewal order whose own payment method title differs from the gateway's
+     *   When the scheduled payment runs and Mollie refuses the charge
+     *   Then the renewal order has failed, with one note naming the gateway's title and Mollie's reason
+     *   And Mollie holds no payment for the renewal order
+     *
+     * @test
+     * @group REQ-459
+     * @covers \Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler::scheduled_subscription_payment
+     */
+    public function it_fails_a_renewal_mollie_refuses_with_mollies_reason_under_the_gateway_title(): void
+    {
+        // Given
+        [, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $gatewayTitle = (string) WC()->payment_gateways()->payment_gateways()['mollie_wc_gateway_creditcard']->title;
+        $this->assertNotSame('', $gatewayTitle, 'The gateway must have a title, or the note cannot name it.');
+        $renewal->set_payment_method_title('The title the order kept');
+        $renewal->save();
+        $this->fakeMollie()->failNext('POST', 'payments', 422, 'The amount is higher than the maximum.', 'amount');
+
+        // When
+        do_action('woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard', (float) $renewal->get_total(), $this->fresh($renewal));
+
+        // Then
+        $refused = $this->fresh($renewal);
+        $this->assertSame('failed', $refused->get_status());
+        $notes = $this->notesContaining($refused, "Could not create {$gatewayTitle} renewal payment.");
+        $this->assertCount(1, $notes);
+        $this->assertStringContainsString('The amount is higher than the maximum.', $notes[0]);
+        $this->assertSame([], $this->notesContaining($refused, 'unknown'));
+        $this->assertSame([], $this->renewalPaymentsAtMollie($renewal));
+    }
+
+    /**
+     * Scenario: a renewal whose charge attempt cannot be remembered is not charged
+     *   Given a card renewal order that WooCommerce cannot save while the charge attempt is written on it
+     *   When the scheduled payment runs
+     *   Then no payment is created, and the renewal order keeps its status and its payment and gets no note from the plugin
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     * @covers \Mollie\WooCommerce\Subscription\Flow\ChargeRenewal::run
+     */
+    public function it_charges_nothing_when_the_attempt_cannot_be_stored_on_the_renewal_order(): void
+    {
+        // Given
+        [, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $before = $this->freshState($renewal);
+        $notesBefore = $this->notes($renewal);
+        $failTheAttemptWrite = static function ($order) use ($renewal): void {
+            $record = $order instanceof WC_Order && $order->get_id() === $renewal->get_id() ? $order->get_meta('_mollie_process') : null;
+            if (is_array($record) && !empty($record['inFlight'])) {
+                throw new \RuntimeException('The order could not be saved.');
+            }
+        };
+
+        // When
+        add_action('woocommerce_before_order_object_save', $failTheAttemptWrite);
+        try {
+            do_action('woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard', (float) $renewal->get_total(), $renewal);
+        } finally {
+            remove_action('woocommerce_before_order_object_save', $failTheAttemptWrite);
+        }
+
+        // Then
+        $this->assertSame([], $this->fakeMollie()->requests('POST', 'payments'));
+        $this->assertSame($before, $this->freshState($renewal));
+        $notesOfThePlugin = array_values(array_filter($this->notes($renewal), static function (string $note): bool {
+            return strpos($note, 'Error saving order') !== 0;
+        }));
+        $this->assertSame($notesBefore, $notesOfThePlugin, 'Only WooCommerce may have noted its failed save.');
+    }
+
+    /**
+     * Scenario: a renewal whose order another request is working on is left alone
+     *   Given a card renewal order that another request holds the lock of
+     *   When the scheduled payment runs
+     *   Then no payment is created, and the renewal order keeps its status, its payment and its notes
+     *
+     * @test
+     * @group REQ-457
+     * @covers \Mollie\WooCommerce\Subscription\Flow\ChargeRenewal::run
+     */
+    public function it_charges_nothing_and_leaves_the_renewal_alone_while_another_request_holds_its_lock(): void
+    {
+        // Given
+        [, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $before = $this->freshState($renewal);
+        $notesBefore = $this->notes($renewal);
+        $holder = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+        $lockName = OrderLock::lockName((string) $renewal->get_id());
+        $this->assertSame('1', (string) $holder->get_var($holder->prepare('SELECT GET_LOCK(%s, 0)', $lockName)), 'The test could not take the lock it needs to hold.');
+
+        // When
+        try {
+            do_action('woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard', (float) $renewal->get_total(), $renewal);
+        } finally {
+            $holder->get_var($holder->prepare('SELECT RELEASE_LOCK(%s)', $lockName));
+            $holder->close();
+        }
+
+        // Then
+        $this->assertSame([], $this->fakeMollie()->requests('POST', 'payments'));
+        $this->assertSame($before, $this->freshState($renewal));
+        $this->assertSame($notesBefore, $this->notes($renewal));
+    }
+
+    /**
+     * Runs the scheduled payment once; Mollie creates the payment, but its answer never reaches the shop.
+     */
+    private function chargeLosingTheAnswer(string $hook, WC_Order $renewal): void
+    {
+        $loseTheAnswer = static function ($preempt, $args, $url) {
+            $isCreate = strtoupper((string) ($args['method'] ?? '')) === 'POST'
+                && (string) wp_parse_url((string) $url, PHP_URL_PATH) === '/v2/payments';
+
+            return $isCreate && is_array($preempt)
+                ? new \WP_Error('http_request_failed', 'cURL error 28: Operation timed out')
+                : $preempt;
+        };
+        add_filter('pre_http_request', $loseTheAnswer, 2, 3);
+        try {
+            do_action($hook, (float) $renewal->get_total(), $renewal);
+        } finally {
+            remove_filter('pre_http_request', $loseTheAnswer, 2);
+        }
+        $this->assertCount(1, $this->renewalPaymentsAtMollie($renewal), 'Mollie must have created the first payment.');
+    }
+
+    /**
+     * What WooCommerce Subscriptions does to a failed renewal order before it retries its payment.
+     */
+    private function backToPending(WC_Order $renewal): void
+    {
+        $retried = $this->fresh($renewal);
+        $retried->set_status('pending');
+        $retried->save();
     }
 
     /**

@@ -64,14 +64,56 @@ class RenewalChargeDecisionTest extends TestCase
             'linked payment unreadable: fail closed' => [null, true, false, null, false, RenewalChargeDecision::SKIP_UNVERIFIED],
             'linked unreadable outranks an open attempt' => [null, true, true, null, false, RenewalChargeDecision::SKIP_UNVERIFIED],
             'linked paid outranks an open attempt' => ['paid', false, true, null, false, RenewalChargeDecision::SKIP_IN_FLIGHT],
-            'open attempt, payment found at Mollie: adopt' => [null, false, true, 'paid', false, RenewalChargeDecision::ADOPT],
+            'open attempt, paid payment found at Mollie: adopt' => [null, false, true, 'paid', false, RenewalChargeDecision::ADOPT],
             'open attempt, open payment found: adopt' => [null, false, true, 'open', false, RenewalChargeDecision::ADOPT],
-            'open attempt, failed payment found: adopt, it is the attempt' => [null, false, true, 'failed', false, RenewalChargeDecision::ADOPT],
+            'open attempt, pending payment found: adopt' => [null, false, true, 'pending', false, RenewalChargeDecision::ADOPT],
+            'open attempt, authorized payment found: adopt' => [null, false, true, 'authorized', false, RenewalChargeDecision::ADOPT],
+            'open attempt, only a failed payment found: it took nothing, charge' => [null, false, true, 'failed', false, RenewalChargeDecision::CHARGE],
+            'open attempt, only a canceled payment found: charge' => [null, false, true, 'canceled', false, RenewalChargeDecision::CHARGE],
+            'open attempt, only an expired payment found: charge' => [null, false, true, 'expired', false, RenewalChargeDecision::CHARGE],
+            'open attempt after a failed linked payment, the search finds only that one: charge' => ['failed', false, true, 'failed', false, RenewalChargeDecision::CHARGE],
+            'open attempt after a failed linked payment, the lost charge is found: adopt' => ['failed', false, true, 'open', false, RenewalChargeDecision::ADOPT],
             'open attempt, Mollie has none: charge' => [null, false, true, null, false, RenewalChargeDecision::CHARGE],
             'open attempt, search unreadable: fail closed' => [null, false, true, null, true, RenewalChargeDecision::SKIP_UNVERIFIED],
             'open attempt after a failed linked payment, Mollie has none: charge' => ['failed', false, true, null, false, RenewalChargeDecision::CHARGE],
             'open attempt after a failed linked payment, search unreadable' => ['failed', false, true, null, true, RenewalChargeDecision::SKIP_UNVERIFIED],
             'no attempt open: the search is not consulted' => [null, false, false, null, true, RenewalChargeDecision::CHARGE],
+        ];
+    }
+
+    /**
+     * Scenario: of the payments Mollie holds for a renewal order, the one that may take the money speaks for it
+     *   Given the Mollie status of each payment found for the renewal order, newest first
+     *   When decisivePosition() is asked
+     *   Then it answers the newest one that took or may take the money, the newest when none did, or null when none was found
+     *
+     * @dataProvider decisivePositionCases
+     * @covers \Mollie\WooCommerce\Subscription\Rules\RenewalChargeDecision::decisivePosition
+     * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
+     *
+     * @param list<string> $foundStatuses
+     */
+    public function testDecisivePositionReturnsThePositionOfTheTable(array $foundStatuses, ?int $expected): void
+    {
+        self::assertSame($expected, RenewalChargeDecision::decisivePosition($foundStatuses));
+    }
+
+    /**
+     * Columns: statuses of the payments found (newest first), position.
+     *
+     * @return array<string, array{0: list<string>, 1: ?int}>
+     */
+    public function decisivePositionCases(): array
+    {
+        return [
+            'none found' => [[], null],
+            'one, being collected' => [['open'], 0],
+            'one, failed' => [['failed'], 0],
+            'a paid one behind a failed one' => [['failed', 'paid'], 1],
+            'a pending one behind an expired and a canceled one' => [['expired', 'canceled', 'pending'], 2],
+            'an authorized one in front of a failed one' => [['authorized', 'failed'], 0],
+            'two that may take the money: the newest' => [['open', 'paid'], 0],
+            'all failed: the newest' => [['failed', 'canceled', 'expired'], 0],
         ];
     }
 

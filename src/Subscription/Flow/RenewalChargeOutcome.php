@@ -17,6 +17,7 @@ final class RenewalChargeOutcome
     public const REFUSED = 'refused';
     public const UNKNOWN = 'unknown';
     public const BUSY = 'busy';
+    public const NOT_RECORDED = 'not_recorded';
 
     private function __construct(
         private string $kind,
@@ -52,6 +53,14 @@ final class RenewalChargeOutcome
     public static function busy(): self
     {
         return new self(self::BUSY);
+    }
+
+    /**
+     * The attempt could not be stored on the order, so nothing was charged and the order is unchanged.
+     */
+    public static function notRecorded(): self
+    {
+        return new self(self::NOT_RECORDED);
     }
 
     public function kind(): string

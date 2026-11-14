@@ -37,10 +37,11 @@ final class ChargeRenewal
     }
 
     /**
+     * @param string $methodTitle The gateway's title, for the note of a charge that failed.
      * @param callable(): array<string, mixed> $requestData Builds the payment request; called only when the renewal is charged.
      *                                                      What it throws reaches the caller with nothing written.
      */
-    public function run(int $renewalOrderId, string $customerId, callable $requestData): RenewalChargeOutcome
+    public function run(int $renewalOrderId, string $customerId, string $methodTitle, callable $requestData): RenewalChargeOutcome
     {
         $started = microtime(true);
         $this->log->step(self::FLOW . '.started', ['order' => $renewalOrderId, 'entry' => 'schedule']);
@@ -48,7 +49,7 @@ final class ChargeRenewal
         try {
             $outcome = $this->lock->withFreshOrder(
                 $renewalOrderId,
-                fn (WC_Order $order): RenewalChargeOutcome => $this->chargeOnce($order, $customerId, $requestData)
+                fn (WC_Order $order): RenewalChargeOutcome => $this->chargeOnce($order, $customerId, $methodTitle, $requestData)
             );
             $result = $outcome->kind();
 
@@ -63,16 +64,15 @@ final class ChargeRenewal
                 'result' => $result,
                 'ms' => (int) round((microtime(true) - $started) * 1000),
             ]);
-            $this->log->flush(in_array($result, [self::FAILED, RenewalChargeOutcome::UNKNOWN], true));
+            $this->log->flush(in_array($result, [self::FAILED, RenewalChargeOutcome::UNKNOWN, RenewalChargeOutcome::NOT_RECORDED], true));
         }
     }
 
     /**
      * @param callable(): array<string, mixed> $requestData
      */
-    private function chargeOnce(WC_Order $order, string $customerId, callable $requestData): RenewalChargeOutcome
+    private function chargeOnce(WC_Order $order, string $customerId, string $methodTitle, callable $requestData): RenewalChargeOutcome
     {
-        $record = $this->records->read($order);
         $linkedId = (string) $order->get_meta('_mollie_payment_id');
         $linkedStatus = null;
         $linkedReadFailed = false;
@@ -84,19 +84,22 @@ final class ChargeRenewal
             }
         }
 
-        $openAttempt = $record->inFlight(self::COMMAND);
-        $found = null;
+        $attemptOpen = $this->records->read($order)->inFlight(self::COMMAND) !== null;
+        $candidates = [];
         $searchFailed = false;
-        if (RenewalChargeDecision::needsSearch($openAttempt !== null, $linkedReadFailed)) {
+        if (RenewalChargeDecision::needsSearch($attemptOpen, $linkedReadFailed)) {
             try {
-                $found = $this->mollie->paymentOfOrderForCustomer($customerId, $order->get_id());
+                $candidates = $this->mollie->paymentsOfOrderForCustomer($customerId, $order->get_id(), $this->searchFloor($order));
             } catch (MollieCallFailed | InvalidArgumentException) {
                 $searchFailed = true;
             }
         }
 
-        $foundStatus = $found instanceof Payment ? (string) $found->status : null;
-        $verdict = RenewalChargeDecision::decide($linkedStatus, $linkedReadFailed, $openAttempt !== null, $foundStatus, $searchFailed);
+        $statuses = array_map(static fn (Payment $payment): string => (string) $payment->status, $candidates);
+        $position = RenewalChargeDecision::decisivePosition($statuses);
+        $found = $position === null ? null : $candidates[$position];
+        $foundStatus = $position === null ? null : $statuses[$position];
+        $verdict = RenewalChargeDecision::decide($linkedStatus, $linkedReadFailed, $attemptOpen, $foundStatus, $searchFailed);
         $this->log->info('rule.decided', [
             'order' => $order->get_id(),
             'rule' => 'RenewalChargeDecision',
@@ -105,15 +108,14 @@ final class ChargeRenewal
                 'linked=%s linked_read_failed=%s attempt_open=%s found=%s search_failed=%s',
                 (string) $linkedStatus,
                 self::yesNo($linkedReadFailed),
-                self::yesNo($openAttempt !== null),
+                self::yesNo($attemptOpen),
                 (string) $foundStatus,
                 self::yesNo($searchFailed)
             ),
         ]);
 
         if ($verdict === RenewalChargeDecision::ADOPT && $found instanceof Payment) {
-            $this->closeAttempt($order);
-            $this->paymentFactory->getPaymentObject($found)->setActiveMolliePayment($order->get_id());
+            $this->linkThenCloseAttempt($order, $found);
 
             return RenewalChargeOutcome::adopted();
         }
@@ -121,19 +123,22 @@ final class ChargeRenewal
             return RenewalChargeOutcome::skipped();
         }
 
-        return $this->charge($order, $requestData());
+        return $this->charge($order, $methodTitle, $requestData());
     }
 
     /**
      * @param array<string, mixed> $data
      */
-    private function charge(WC_Order $order, array $data): RenewalChargeOutcome
+    private function charge(WC_Order $order, string $methodTitle, array $data): RenewalChargeOutcome
     {
         $record = $this->records->read($order);
         $attempt = $record->attempts(self::COMMAND) + 1;
         // Written before the call: if its answer is lost, the next run knows to ask Mollie first.
         $this->records->write($order, $record->withAttempts(self::COMMAND, $attempt)->withInFlight(self::COMMAND, $attempt));
         $order->save();
+        if ($this->records->read($this->reread($order))->inFlight(self::COMMAND) !== $attempt) {
+            return RenewalChargeOutcome::notRecorded();
+        }
 
         $key = IdempotencyKey::for(self::INTENT, ['order' => $order->get_id(), 'attempt' => $attempt]);
         try {
@@ -141,22 +146,56 @@ final class ChargeRenewal
         } catch (MollieCallFailed $failed) {
             if ($failed->kind() === MollieCallFailed::VALIDATION) {
                 $this->closeAttempt($order);
-                $this->markFailed($order, $failed->refusal());
+                $this->markFailed($order, $methodTitle, $failed->refusal());
 
                 return RenewalChargeOutcome::refused();
             }
             $this->log->warning('renewal.outcome_unknown', ['order' => $order->get_id(), 'key' => $key, 'kind' => $failed->kind()]);
             $this->markFailed(
                 $order,
+                $methodTitle,
                 __('Mollie did not answer, so the outcome is unknown. Mollie is asked about it before this renewal is charged again.', 'mollie-payments-for-woocommerce')
             );
 
             return RenewalChargeOutcome::unknown();
         }
 
-        $this->closeAttempt($order);
+        $this->linkThenCloseAttempt($order, $payment);
 
         return RenewalChargeOutcome::created($payment);
+    }
+
+    /**
+     * A run that finds the attempt closed relies on the link, so the attempt closes only once the stored order names the payment.
+     */
+    private function linkThenCloseAttempt(WC_Order $order, Payment $payment): void
+    {
+        $this->paymentFactory->getPaymentObject($payment)->setActiveMolliePayment($order->get_id());
+        if ((string) $this->reread($order)->get_meta('_mollie_payment_id') !== (string) $payment->id) {
+            return;
+        }
+
+        $this->closeAttempt($order);
+    }
+
+    /**
+     * WooCommerce does not report a save that failed, so what the next run relies on is read back from the database.
+     */
+    private function reread(WC_Order $order): WC_Order
+    {
+        $order->read_meta_data(true);
+
+        return $order;
+    }
+
+    /**
+     * No payment of the renewal order is older than the order; the day covers a clock that differs from Mollie's.
+     */
+    private function searchFloor(WC_Order $order): int
+    {
+        $created = $order->get_date_created();
+
+        return $created === null ? 0 : $created->getTimestamp() - DAY_IN_SECONDS;
     }
 
     private static function yesNo(bool $value): string
@@ -164,10 +203,10 @@ final class ChargeRenewal
         return $value ? 'yes' : 'no';
     }
 
-    private function markFailed(WC_Order $order, string $reason): void
+    private function markFailed(WC_Order $order, string $methodTitle, string $reason): void
     {
         /* translators: Placeholder 1: Payment method title */
-        $message = sprintf(__('Could not create %s renewal payment.', 'mollie-payments-for-woocommerce'), $order->get_payment_method_title());
+        $message = sprintf(__('Could not create %s renewal payment.', 'mollie-payments-for-woocommerce'), $methodTitle);
         $order->update_status(self::FAILED, $message . ' ' . $reason);
     }
 

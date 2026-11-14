@@ -183,12 +183,19 @@ class MollieSubscriptionTest extends TestCase
                 'get_order_number' => 1,
                 'get_payment_method' => 'mollie_wc_gateway_ideal',
                 'get_currency' => 'EUR',
-                'get_meta' => $meta,
                 'get_parent' => $parentOrder,
                 'update_status'=> $status,
                 'set_transaction_id'=> true,
             ]
         );
+        // The order remembers the meta written on it: the renewal flow reads its charge attempt back before it charges.
+        $stored = [];
+        $item->method('update_meta_data')->willReturnCallback(static function ($key, $value) use (&$stored): void {
+            $stored[$key] = $value;
+        });
+        $item->method('get_meta')->willReturnCallback(static function ($key = '') use (&$stored, $meta) {
+            return $stored[$key] ?? $meta;
+        });
 
         return $item;
     }

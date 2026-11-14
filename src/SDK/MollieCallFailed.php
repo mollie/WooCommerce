@@ -9,6 +9,7 @@ use Throwable;
 
 /**
  * Fixed message, no previous exception: the SDK's message contains Mollie's response body.
+ * Only refusal() keeps it, for the failure note of a refused write, as that note always carried it.
  */
 final class MollieCallFailed extends RuntimeException
 {
@@ -16,6 +17,7 @@ final class MollieCallFailed extends RuntimeException
     public const RATE_LIMIT = 'rate_limit';
     public const OUTAGE = 'outage';
     public const NOT_FOUND = 'not_found';
+    public const INCOMPLETE = 'incomplete';
 
     private function __construct(private string $kind, private string $refusal = '')
     {
@@ -53,7 +55,15 @@ final class MollieCallFailed extends RuntimeException
     }
 
     /**
-     * @return 'validation'|'rate_limit'|'outage'|'not_found'
+     * Mollie answered, but holds more than was read: what was asked is not known.
+     */
+    public static function incomplete(): self
+    {
+        return new self(self::INCOMPLETE);
+    }
+
+    /**
+     * @return 'validation'|'rate_limit'|'outage'|'not_found'|'incomplete'
      */
     public function kind(): string
     {

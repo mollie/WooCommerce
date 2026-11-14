@@ -298,7 +298,7 @@ class MollieSubscriptionGatewayHandler extends MolliePaymentGatewayHandler
             $freshMandateFromRestore = !empty($restoreResult['mandate_id']);
 
             // Under the renewal order's lock, the flow asks Mollie about earlier charges; it calls this only when it charges.
-            $outcome = $this->chargeRenewal->run($renewal_order_id, (string) $customer_id, function () use (
+            $outcome = $this->chargeRenewal->run($renewal_order_id, (string) $customer_id, (string) $gateway->title, function () use (
                 $renewal_order_id,
                 $customer_id,
                 $mollieApiClient,
@@ -409,10 +409,8 @@ class MollieSubscriptionGatewayHandler extends MolliePaymentGatewayHandler
                 $renewal_order->add_order_note('MOLLIE TEST MODE: URL to change payment state for renewal payment: <a href="' . $payment->_links->changePaymentState->href . '" target="_blank">' . $payment->_links->changePaymentState->href . '</a>');
             }
 
-            // Unset & set active Mollie payment
-            // Get correct Mollie Payment Object
+            // The flow linked the payment under the order's lock; unlinking it here would let a second run charge.
             $payment_object = $this->paymentFactory->getPaymentObject($payment);
-            $payment_object->unsetActiveMolliePayment($renewal_order_id);
             $payment_object->setActiveMolliePayment($renewal_order_id);
 
             // Set Mollie customer

@@ -13,36 +13,38 @@ use Mollie\WooCommerceTests\TestCase;
 class PaymentOfOrderTest extends TestCase
 {
     /**
-     * Scenario: the newest payment whose metadata names the order is picked
-     *   Given the order id in each payment's metadata, newest first, and a WooCommerce order id
-     *   When indexIn() is asked
-     *   Then it answers the position of the first match, or null
+     * Scenario: every payment whose metadata names the order is picked
+     *   Given the order id in each payment's metadata and a WooCommerce order id
+     *   When positionsIn() is asked
+     *   Then it answers the positions of the payments naming the order, in the order given
      *
-     * @dataProvider indexInCases
-     * @covers \Mollie\WooCommerce\Payment\Rules\PaymentOfOrder::indexIn
+     * @dataProvider positionsInCases
+     * @covers \Mollie\WooCommerce\Payment\Rules\PaymentOfOrder::positionsIn
      * @group REQ-NEW-RENEWAL-UNKNOWN-OUTCOME
      *
      * @param list<int> $metadataOrderIds
+     * @param list<int> $expected
      */
-    public function testIndexInReturnsThePositionOfTheTable(array $metadataOrderIds, int $orderId, ?int $expected): void
+    public function testPositionsInReturnsThePositionsOfTheTable(array $metadataOrderIds, int $orderId, array $expected): void
     {
-        self::assertSame($expected, PaymentOfOrder::indexIn($metadataOrderIds, $orderId));
+        self::assertSame($expected, PaymentOfOrder::positionsIn($metadataOrderIds, $orderId));
     }
 
     /**
-     * Columns: order ids in the payments' metadata (newest first), order id, position.
+     * Columns: order ids in the payments' metadata, order id, positions.
      *
-     * @return array<string, array{0: list<int>, 1: int, 2: ?int}>
+     * @return array<string, array{0: list<int>, 1: int, 2: list<int>}>
      */
-    public function indexInCases(): array
+    public function positionsInCases(): array
     {
         return [
-            'no payments' => [[], 42, null],
-            'none names the order' => [[7, 8], 42, null],
-            'the only payment' => [[42], 42, 0],
-            'the newest of two for the order' => [[7, 42, 42], 42, 1],
-            'a payment without an order id never matches' => [[0, 0], 0, null],
-            'a negative order id never matches' => [[-1], -1, null],
+            'no payments' => [[], 42, []],
+            'none names the order' => [[7, 8], 42, []],
+            'the only payment' => [[42], 42, [0]],
+            'both payments of the order, not the one of another' => [[7, 42, 42], 42, [1, 2]],
+            'payments of the order around others' => [[42, 7, 42, 8], 42, [0, 2]],
+            'a payment without an order id never matches' => [[0, 0], 0, []],
+            'a negative order id never matches' => [[-1], -1, []],
         ];
     }
 }

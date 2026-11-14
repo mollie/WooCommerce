@@ -231,6 +231,33 @@ class OrderPayRetryAfterSettledPaymentTest extends ExpressFlowTestCase
     }
 
     /**
+     * @scenario the shopper is sent back when the settled payment cannot be read a second time
+     *   Given a pending order linked to a payment Mollie reports as paid, its webhook not processed
+     *   And Mollie answers with an error when that payment is read again to apply it
+     *   When the shopper submits the pay-for-order form again
+     *   Then no payment is created and the order is left as it is
+     *   And the shopper is sent to the gateway's return page for the order
+     *
+     * @test
+     * @group REQ-277
+     */
+    public function it_returns_the_shopper_without_a_new_payment_when_the_settled_payment_cannot_be_read_again(): void
+    {
+        // Given
+        [$order, $payment] = $this->orderLinkedToAPayment('paid', 'ideal', 'mollie_wc_gateway_ideal');
+        $this->fakeMollie()->failNext('GET', 'payments/' . $payment['id'], 500, 'Simulated failure.', null, 1);
+
+        // When
+        $location = $this->submitOrderPayForm($order, 'mollie_wc_gateway_ideal');
+
+        // Then
+        $retried = $this->fresh($order);
+        $this->assertSame([], $this->paymentsCreatedAtMollie(), "Payment {$payment['id']} took the money: no second payment.");
+        $this->assertSame('pending', $retried->get_status(), 'Nothing is written while Mollie cannot be asked.');
+        $this->assertSame($this->returnUrl('mollie_wc_gateway_ideal', $retried), $location);
+    }
+
+    /**
      * @return array{0: WC_Order, 1: array<string, mixed>}
      */
     private function orderLinkedToAPayment(string $status, string $mollieMethod, string $creatingGateway): array

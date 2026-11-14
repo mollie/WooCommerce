@@ -14,6 +14,7 @@ use Mollie\WooCommerce\Payment\Rules\PreviousAttemptGuards;
 use Mollie\WooCommerce\PaymentMethods\Constants;
 use Mollie\WooCommerce\PaymentMethods\PaymentMethodI;
 use Mollie\WooCommerce\SDK\Api;
+use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
@@ -101,6 +102,14 @@ class PaymentProcessor implements PaymentProcessorInterface
     {
         $orderId = $order->get_id();
         if ($order->is_paid()) {
+            return ['result' => 'failure'];
+        }
+        // A subscription is not an order: only its renewal order carries what is owed.
+        if (function_exists('wcs_is_subscription') && wcs_is_subscription($order)) {
+            wc_add_notice(
+                __('This payment method cannot be used to pay a subscription directly.', 'mollie-payments-for-woocommerce'),
+                'error'
+            );
             return ['result' => 'failure'];
         }
         $this->setGateway($paymentGateway);
@@ -935,14 +944,15 @@ class PaymentProcessor implements PaymentProcessorInterface
     }
 
     /**
-     * The webhook path applies it (order lock, fresh read); a busy order is another request's to apply.
+     * The webhook path applies it (order lock, fresh read); a busy order is another request's to apply,
+     * and a payment Mollie cannot be asked about again is its webhook's.
      */
     private function applyEarlierAttempt(WC_Order $order, string $attemptId): array
     {
         try {
             $this->mollieOrderService->doPaymentForOrder($order, $attemptId);
-        } catch (OrderLockTimeout) {
-            // Another request holds the order; it applies the payment.
+        } catch (OrderLockTimeout | MollieCallFailed) {
+            // Another request or the webhook applies the payment; the money is taken either way.
         }
 
         return ['result' => 'success', 'redirect' => $this->gateway->get_return_url($order)];

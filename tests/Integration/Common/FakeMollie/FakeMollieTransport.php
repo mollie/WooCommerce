@@ -62,6 +62,9 @@ final class FakeMollieTransport
         $body = isset($args['body']) && is_string($args['body']) ? $args['body'] : null;
 
         $result = $this->api->handle((string) ($args['method'] ?? 'GET'), $apiPath, $headers, $body);
+        if ($result['status'] === FakeMollieApi::NO_RESPONSE) {
+            return new \WP_Error('http_request_failed', 'cURL error 28: Operation timed out (simulated).');
+        }
 
         return $this->response($result['status'], $result['body']);
     }

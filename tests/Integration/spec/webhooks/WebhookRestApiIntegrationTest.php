@@ -162,6 +162,7 @@ class WebhookRestApiIntegrationTest extends IntegrationMockedTestCase
             'metadata' => ['order_id' => $orderId],
             'method' => 'ideal',
             'mode' => 'test',
+            'amount' => ['value' => number_format((float) $order->get_total(), 2, '.', ''), 'currency' => $order->get_currency()],
         ]);
 
         $this->bootRestRoutes();

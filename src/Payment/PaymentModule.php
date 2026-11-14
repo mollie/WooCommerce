@@ -20,6 +20,7 @@ use Mollie\WooCommerce\Payment\Webhooks\RestApi;
 use Mollie\WooCommerce\PaymentMethods\InstructionStrategies\OrderInstructionsManager;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
+use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
 use Psr\Container\ContainerInterface;
@@ -210,8 +211,8 @@ class PaymentModule implements ServiceModule, ExecutableModule
         $mollieOrderService = $this->container->get(MollieOrderService::class);
         try {
             $checked = $mollieOrderService->doPaymentForOrder($order);
-        } catch (OrderLockTimeout $busy) {
-            // Busy elsewhere; the next run looks again.
+        } catch (OrderLockTimeout | MollieCallFailed) {
+            // Not known to be unpaid (busy, or Mollie unreachable); the next run looks again.
             return;
         }
         if ($checked) {
@@ -329,7 +330,8 @@ class PaymentModule implements ServiceModule, ExecutableModule
         $mollieOrderService = $this->container->get(MollieOrderService::class);
         try {
             $mollieOrderService->doPaymentForOrder($order, '', true);
-        } catch (OrderLockTimeout) {
+        } catch (OrderLockTimeout | MollieCallFailed) {
+            // Locked by another request, or Mollie could not be asked: the order is shown as it is.
             return $order;
         }
         $fresh = wc_get_order($order->get_id());

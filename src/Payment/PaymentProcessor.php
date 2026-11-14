@@ -95,6 +95,14 @@ class PaymentProcessor implements PaymentProcessorInterface
         if ($order->is_paid()) {
             return ['result' => 'failure'];
         }
+        // A subscription is not an order: only its renewal order carries what is owed.
+        if (function_exists('wcs_is_subscription') && wcs_is_subscription($order)) {
+            wc_add_notice(
+                __('This payment method cannot be used to pay a subscription directly.', 'mollie-payments-for-woocommerce'),
+                'error'
+            );
+            return ['result' => 'failure'];
+        }
         $this->setGateway($paymentGateway);
         $this->setGatewayHelper($paymentGateway->id);
         if ($this->deprecatedGatewayHelper === false) {

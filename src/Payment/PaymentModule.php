@@ -333,6 +333,8 @@ class PaymentModule implements ServiceModule, ExecutableModule
         } catch (OrderLockTimeout | MollieCallFailed) {
             // Locked by another request, or Mollie could not be asked: the order is shown as it is.
             return $order;
+        } catch (\Throwable) {
+            return $order;
         }
         $fresh = wc_get_order($order->get_id());
 

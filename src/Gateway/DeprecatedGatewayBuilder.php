@@ -51,8 +51,6 @@ class DeprecatedGatewayBuilder
         if (empty($paymentMethods)) {
             return $gateways;
         }
-        $chargeRenewal = $container->get(ChargeRenewal::class);
-        assert($chargeRenewal instanceof ChargeRenewal);
         $enabledAtMollie = $container->get('gateway.paymentMethodsEnabledAtMollie');
         //we are using only the methods that are available and after feature flag
         foreach ($paymentMethods as $paymentMethod) {
@@ -79,7 +77,7 @@ class DeprecatedGatewayBuilder
                     $pluginId,
                     $apiHelper,
                     $webhookSecret,
-                    $chargeRenewal
+                    $this->chargeRenewal($container)
                 );
             } elseif ($paymentMethod->getProperty('Subscription')) {
                 $gateways[$key] = new MollieSubscriptionGatewayHandler(
@@ -96,7 +94,7 @@ class DeprecatedGatewayBuilder
                     $pluginId,
                     $apiHelper,
                     $webhookSecret,
-                    $chargeRenewal
+                    $this->chargeRenewal($container)
                 );
             } else {
                 $gateways[$key] = new MolliePaymentGatewayHandler(
@@ -114,5 +112,16 @@ class DeprecatedGatewayBuilder
             }
         }
         return $gateways;
+    }
+
+    /**
+     * Resolved only for a gateway that charges renewals; the container returns one shared instance.
+     */
+    private function chargeRenewal(ContainerInterface $container): ChargeRenewal
+    {
+        $chargeRenewal = $container->get(ChargeRenewal::class);
+        assert($chargeRenewal instanceof ChargeRenewal);
+
+        return $chargeRenewal;
     }
 }

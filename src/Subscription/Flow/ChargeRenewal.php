@@ -84,7 +84,8 @@ final class ChargeRenewal
             }
         }
 
-        $attemptOpen = $this->records->read($order)->inFlight(self::COMMAND) !== null;
+        // A record that cannot be read may hold an open attempt, so Mollie is asked before charging.
+        $attemptOpen = $this->records->unreadable($order) || $this->records->read($order)->inFlight(self::COMMAND) !== null;
         $candidates = [];
         $searchFailed = false;
         if (RenewalChargeDecision::needsSearch($attemptOpen, $linkedReadFailed)) {
@@ -114,16 +115,44 @@ final class ChargeRenewal
             ),
         ]);
 
+        if ($verdict === RenewalChargeDecision::SKIP_UNVERIFIED) {
+            $this->warnUnverified($order, $linkedReadFailed);
+        }
         if ($verdict === RenewalChargeDecision::ADOPT && $found instanceof Payment) {
-            $this->linkThenCloseAttempt($order, $found);
-
-            return RenewalChargeOutcome::adopted();
+            return $this->adopt($order, $found);
         }
         if ($verdict !== RenewalChargeDecision::CHARGE) {
             return RenewalChargeOutcome::skipped();
         }
 
         return $this->charge($order, $methodTitle, $requestData());
+    }
+
+    /**
+     * Written even with debug off: a renewal that cannot be checked is not charged on any run.
+     */
+    private function warnUnverified(WC_Order $order, bool $linkedReadFailed): void
+    {
+        $this->log->warning('renewal.unverified', [
+            'order' => $order->get_id(),
+            'reason' => $linkedReadFailed ? 'linked_unreadable' : 'search_unreadable',
+        ]);
+    }
+
+    /**
+     * The note tells the merchant why a failed renewal order was not charged again.
+     */
+    private function adopt(WC_Order $order, Payment $found): RenewalChargeOutcome
+    {
+        if ($this->linkThenCloseAttempt($order, $found)) {
+            $order->add_order_note(sprintf(
+                /* translators: Placeholder 1: Mollie payment id */
+                __('Mollie already holds payment %s for this renewal, so it is linked to the order and not charged again. Its status at Mollie updates the order.', 'mollie-payments-for-woocommerce'),
+                (string) $found->id
+            ));
+        }
+
+        return RenewalChargeOutcome::adopted();
     }
 
     /**
@@ -168,14 +197,16 @@ final class ChargeRenewal
     /**
      * A run that finds the attempt closed relies on the link, so the attempt closes only once the stored order names the payment.
      */
-    private function linkThenCloseAttempt(WC_Order $order, Payment $payment): void
+    private function linkThenCloseAttempt(WC_Order $order, Payment $payment): bool
     {
         $this->paymentFactory->getPaymentObject($payment)->setActiveMolliePayment($order->get_id());
         if ((string) $this->reread($order)->get_meta('_mollie_payment_id') !== (string) $payment->id) {
-            return;
+            return false;
         }
 
         $this->closeAttempt($order);
+
+        return true;
     }
 
     /**

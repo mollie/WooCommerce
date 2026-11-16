@@ -25,12 +25,13 @@ final class MollieCallFailed extends RuntimeException
     }
 
     /**
-     * A 4xx other than 429 is a refusal (Mollie did not act); no answer, 5xx and 429 leave the outcome unknown.
+     * A 4xx is a refusal (Mollie did not act), except 408 and 409 (Mollie may still act on it) and 429;
+     * those, no answer and 5xx leave the outcome unknown.
      */
     public static function fromWrite(Throwable $error): self
     {
         $code = (int) $error->getCode();
-        if ($code >= 400 && $code < 500 && $code !== 429) {
+        if ($code >= 400 && $code < 500 && !in_array($code, [408, 409, 429], true)) {
             return new self(self::VALIDATION, $error->getMessage());
         }
 

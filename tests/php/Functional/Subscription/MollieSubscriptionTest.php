@@ -194,7 +194,8 @@ class MollieSubscriptionTest extends TestCase
             $stored[$key] = $value;
         });
         $item->method('get_meta')->willReturnCallback(static function ($key = '') use (&$stored, $meta) {
-            return $stored[$key] ?? $meta;
+            // Like a real order, no process record is stored until one is written.
+            return $stored[$key] ?? ($key === ProcessRecordStore::META_KEY ? '' : $meta);
         });
 
         return $item;

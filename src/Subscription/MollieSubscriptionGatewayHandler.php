@@ -409,12 +409,8 @@ class MollieSubscriptionGatewayHandler extends MolliePaymentGatewayHandler
                 $renewal_order->add_order_note('MOLLIE TEST MODE: URL to change payment state for renewal payment: <a href="' . $payment->_links->changePaymentState->href . '" target="_blank">' . $payment->_links->changePaymentState->href . '</a>');
             }
 
-            // The flow linked the payment under the order's lock; unlinking it here would let a second run charge.
-            $payment_object = $this->paymentFactory->getPaymentObject($payment);
-            $payment_object->setActiveMolliePayment($renewal_order_id);
-
-            // Set Mollie customer
-            $this->dataService->setUserMollieCustomerIdAtSubscription($renewal_order_id, $payment_object->customerId());
+            // Set Mollie customer; the flow already linked the payment under the order's lock.
+            $this->dataService->setUserMollieCustomerIdAtSubscription($renewal_order_id, $payment->customerId);
 
             // Tell WooCommerce a new payment was created for the order/subscription
             do_action($this->pluginId . '_payment_created', $payment, $renewal_order);

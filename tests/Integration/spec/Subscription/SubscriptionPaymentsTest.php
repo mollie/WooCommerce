@@ -281,6 +281,7 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
      *   When WooCommerce Subscriptions retries the renewal order later
      *   Then the first attempt leaves the renewal order failed, with a note saying the outcome is unknown
      *   And Mollie holds one payment for that renewal order, not two, and the renewal order is linked to it
+     *   And the renewal order gets one note naming that payment
      *
      * @test
      * @group REQ-457
@@ -307,6 +308,7 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         $atMollie = $this->renewalPaymentsAtMollie($renewal);
         $this->assertCount(1, $atMollie);
         $this->assertSame((string) array_key_first($atMollie), $this->fresh($renewal)->get_meta('_mollie_payment_id'));
+        $this->assertCount(1, $this->notesContaining($this->fresh($renewal), 'already holds payment ' . array_key_first($atMollie)));
     }
 
     /**

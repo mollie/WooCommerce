@@ -291,6 +291,7 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
         $this->assertSame($before, $this->freshState($order));
         $this->assertSame($notesBefore, $this->notes($order));
         $this->assertSame(0, $this->fired('woocommerce_payment_complete'));
+        $this->assertSame([], $this->loggedEvents('webhook.failed'), 'A busy lock is logged by the lock.');
     }
 
     /**
@@ -314,6 +315,7 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
 
         $this->assertSame('pending', $this->fresh($order)->get_status());
         $this->assertSame([], $this->notesContaining($order, 'Unpaid order cancelled'));
+        $this->assertSame([], $this->loggedEvents('order.unpaid.kept'), 'A busy lock is logged by the lock.');
     }
 
     /**
@@ -393,6 +395,7 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
         $this->assertTrue($result);
         $this->assertSame($before, $this->freshState($order));
         $this->assertSame($notesBefore, $this->notes($order));
+        $this->assertSame([], $this->loggedEvents('order.unpaid.kept'), 'A busy lock is logged by the lock.');
     }
 
     /**
@@ -403,6 +406,7 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
      *   When Mollie calls the WC-API webhook with the shop's secret and the order key
      *   Then the webhook is answered 503, so Mollie delivers it again
      *   And the order is left exactly as it was
+     *   And one webhook.failed event names the payment and the kind of failure
      *
      * @test
      * @dataProvider lookupFailures
@@ -410,7 +414,11 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
      * @covers \Mollie\WooCommerce\Payment\MollieOrderService::onWebhookAction
      * @covers \Mollie\WooCommerce\Payment\MollieOrderService::onWebhookActionFallback
      */
-    public function it_answers_503_on_the_wc_api_webhook_when_the_status_lookup_fails(string $linked, int $mollieStatus): void
+    public function it_answers_503_on_the_wc_api_webhook_when_the_status_lookup_fails(
+        string $linked,
+        int $mollieStatus,
+        string $kind
+    ): void
     {
         // Given
         [$order, $mollieId, $lookupPath] = $linked === 'linked payment'
@@ -434,18 +442,22 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
         $this->assertSame($before, $this->freshState($order));
         $this->assertSame($notesBefore, $this->notes($order));
         $this->assertSame(0, $this->fired('woocommerce_payment_complete'));
+        $failed = $this->loggedEvents('webhook.failed');
+        $this->assertCount(1, $failed, 'One webhook.failed event says why Mollie must retry.');
+        $this->assertSame($mollieId, $failed[0]['context']['mollie_id'] ?? null);
+        $this->assertSame($kind, $failed[0]['context']['kind'] ?? null);
     }
 
     /**
-     * @return array<string, array{0: string, 1: int}>
+     * @return array<string, array{0: string, 1: int, 2: string}>
      */
     public function lookupFailures(): array
     {
         return [
-            'linked payment, Mollie outage (503)' => ['linked payment', 503],
-            'linked payment, rate limited (429)' => ['linked payment', 429],
-            'linked payment, no response (timeout, DNS, TLS)' => ['linked payment', FakeMollieApi::NO_RESPONSE],
-            'not linked, Mollie outage (503)' => ['not linked', 503],
+            'linked payment, Mollie outage (503)' => ['linked payment', 503, 'outage'],
+            'linked payment, rate limited (429)' => ['linked payment', 429, 'rate_limit'],
+            'linked payment, no response (timeout, DNS, TLS)' => ['linked payment', FakeMollieApi::NO_RESPONSE, 'outage'],
+            'not linked, Mollie outage (503)' => ['not linked', 503, 'outage'],
         ];
     }
 
@@ -489,6 +501,7 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
      *   When the plugin's due-date sweep, or WooCommerce's hold-stock cleanup, checks the order
      *   Then the order is not cancelled: it stays pending with no cancellation note
      *   And nothing is cancelled at Mollie; the next run looks at the order again
+     *   And one order.unpaid.kept event names the order and the kind of failure
      *
      * @test
      * @dataProvider unpaidOrderChecks
@@ -520,6 +533,10 @@ class WebhookConcurrentDeliveriesTest extends ExpressFlowTestCase
         $this->assertSame('pending', $this->fresh($order)->get_status());
         $this->assertSame([], $this->notesContaining($order, 'Unpaid order cancelled'));
         $this->assertSame([], $this->fakeMollie()->requests('DELETE'), 'Nothing is cancelled at Mollie.');
+        $kept = $this->loggedEvents('order.unpaid.kept');
+        $this->assertCount(1, $kept, 'One order.unpaid.kept event says why the order was not cancelled.');
+        $this->assertSame($order->get_id(), $kept[0]['context']['order'] ?? null);
+        $this->assertSame('outage', $kept[0]['context']['kind'] ?? null);
     }
 
     /**

@@ -140,8 +140,11 @@ class MollieOrderService
             try {
                 $this->onWebhookActionFallback($order_id, $key, $transactionID);
                 return;
-            } catch (OrderLockTimeout | MollieCallFailed) {
+            } catch (OrderLockTimeout) {
                 $this->httpResponse->setHttpResponseCode(503);
+                return;
+            } catch (MollieCallFailed $failure) {
+                $this->retryLater($transactionID, $failure);
                 return;
             }
         }
@@ -169,12 +172,24 @@ class MollieOrderService
             if (!$this->doPaymentForOrder($order)) {
                 $this->httpResponse->setHttpResponseCode(400);
             }
-        } catch (OrderLockTimeout | MollieCallFailed) {
+        } catch (OrderLockTimeout) {
             // Nothing was written; Mollie retries.
             $this->httpResponse->setHttpResponseCode(503);
             return;
+        } catch (MollieCallFailed $failure) {
+            $this->retryLater($transactionID, $failure);
+            return;
         }
         // Status 200
+    }
+
+    /**
+     * Mollie could not be asked for the payment's status: nothing was written, so Mollie must deliver again.
+     */
+    private function retryLater(string $transactionId, MollieCallFailed $failure): void
+    {
+        $this->eventLog->warning('webhook.failed', ['mollie_id' => $transactionId, 'kind' => $failure->kind()]);
+        $this->httpResponse->setHttpResponseCode(503);
     }
 
     /**
@@ -261,8 +276,11 @@ class MollieOrderService
 
         try {
             return $this->doPaymentForOrder($order);
-        } catch (OrderLockTimeout | MollieCallFailed) {
-            // Locked by another request, or Mollie could not be asked: not known to be unpaid.
+        } catch (OrderLockTimeout) {
+            // Locked by another request: not known to be unpaid.
+            return true;
+        } catch (MollieCallFailed $failure) {
+            $this->eventLog->warning('order.unpaid.kept', ['order' => $order->get_id(), 'kind' => $failure->kind()]);
             return true;
         }
     }

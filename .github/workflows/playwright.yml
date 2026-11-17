@@ -166,6 +166,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.resolve-playwright-matrix.outputs.matrix) }}
+    permissions:
+      actions: read # gh run download of the built plugin artifact
+      contents: read
+      packages: read
     uses: inpsyde/reusable-workflows/.github/workflows/test-playwright.yml@236c6b5a7fea73b5058b6f11bd17ff4b80994e54 # PR #292
     with:
       PLAYWRIGHT_SCRIPT: ${{ matrix.script }}

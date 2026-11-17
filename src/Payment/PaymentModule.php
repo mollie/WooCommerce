@@ -8,6 +8,7 @@ namespace Mollie\WooCommerce\Payment;
 
 use Mollie\WooCommerce\ExpressComponent\Rules\StartOrderDecision;
 use Mollie\WooCommerce\Payment\Rules\CancelUnpaidSchedule;
+use Mollie\WooCommerce\Payment\Rules\WebhookGuards;
 use Inpsyde\Modularity\Module\ExecutableModule;
 use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
 use Inpsyde\Modularity\Module\ServiceModule;
@@ -220,6 +221,10 @@ class PaymentModule implements ServiceModule, ExecutableModule
             if (!$order->has_status('pending')) {
                 return;
             }
+        }
+        if ($this->container->get(ProcessRecordStore::class)->read($order)->hasOpen(WebhookGuards::AMOUNT_MISMATCH)) {
+            // Mollie took money that does not pay the total; the merchant settles it, the sweep must not cancel it.
+            return;
         }
         add_filter('mollie-payments-for-woocommerce_order_status_cancelled', static function ($newOrderStatus) {
             return SharedDataDictionary::STATUS_CANCELLED;

@@ -152,4 +152,33 @@ class ProcessRecordTest extends TestCase
 
         ProcessRecord::empty()->withCancelledBy('customer');
     }
+
+    /**
+     * Scenario: a record answers whether a question is open, for any payment
+     *   Given a record with some open questions
+     *   When it is asked whether amount_mismatch is open
+     *   Then it answers yes only when an entry has that question
+     *
+     * @dataProvider openQuestionCases
+     */
+    public function testHasOpenAnswersForTheQuestionWhateverThePayment(ProcessRecord $record, bool $expected): void
+    {
+        self::assertSame($expected, $record->hasOpen('amount_mismatch'));
+    }
+
+    /**
+     * @return array<string, array{0: ProcessRecord, 1: bool}>
+     */
+    public function openQuestionCases(): array
+    {
+        return [
+            'nothing open' => [ProcessRecord::empty(), false],
+            'amount_mismatch open' => [ProcessRecord::empty()->withOpen('amount_mismatch', 'tr_1'), true],
+            'only paid_elsewhere open' => [ProcessRecord::empty()->withOpen('paid_elsewhere', 'tr_1'), false],
+            'amount_mismatch for an earlier payment' => [
+                ProcessRecord::empty()->withOpen('paid_elsewhere', 'tr_2')->withOpen('amount_mismatch', 'tr_1'),
+                true,
+            ],
+        ];
+    }
 }

@@ -143,6 +143,20 @@ final class ProcessRecord
     }
 
     /**
+     * Whether the question is open for any Mollie id.
+     */
+    public function hasOpen(string $question): bool
+    {
+        foreach ($this->open as $entry) {
+            if ($entry['question'] === $question) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param array<mixed> $stored
      * @return list<string>
      */

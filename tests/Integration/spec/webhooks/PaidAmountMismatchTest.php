@@ -24,6 +24,13 @@ class PaidAmountMismatchTest extends ExpressFlowTestCase
     use ExpressCheckoutFixtures;
     use WebhookOrderFixtures;
 
+    private const CANCEL_UNPAID_ACTION = 'mollie_woocommerce_cancel_unpaid_orders';
+
+    /**
+     * Whether the site had the action scheduled before a scenario ran the plugin's init; null when none did.
+     */
+    private ?bool $cancelUnpaidWasScheduled = null;
+
     public function setUp(): void
     {
         parent::setUp();
@@ -34,6 +41,10 @@ class PaidAmountMismatchTest extends ExpressFlowTestCase
 
     public function tearDown(): void
     {
+        if ($this->cancelUnpaidWasScheduled === false) {
+            as_unschedule_all_actions(self::CANCEL_UNPAID_ACTION);
+        }
+        $this->cancelUnpaidWasScheduled = null;
         $this->container = null;
         $this->tearDownExpressCheckout();
         Mockery::close();
@@ -207,6 +218,49 @@ class PaidAmountMismatchTest extends ExpressFlowTestCase
             $this->openQuestions($freshAccepted)
         );
         $this->assertFalse($this->fresh($refused)->is_paid(), 'The callback accepts only its own order.');
+    }
+
+    /**
+     * @scenario The due-date sweep keeps an order whose payment did not pay its total
+     *   Given an order whose total rose by a fee after its Mollie payment was created
+     *   And the payment was paid for its original amount and left the amount_mismatch question open
+     *   And the gateway cancels unpaid orders after a due date that has passed
+     *   When the cancel-unpaid action runs
+     *   Then the order is still pending, has no cancellation note and is not cancelled at Mollie
+     *
+     * @group REQ-348
+     * @test
+     * @covers \Mollie\WooCommerce\Payment\PaymentModule::cancelOrderOnExpiryDate
+     */
+    public function it_keeps_a_mismatched_order_when_its_due_date_passes(): void
+    {
+        // Given
+        $this->cancelUnpaidWasScheduled = as_next_scheduled_action(self::CANCEL_UNPAID_ACTION) !== false;
+        $this->container = $this->bootExpressOwning(['init', self::CANCEL_UNPAID_ACTION]);
+        [$order, $payment] = $this->orderWithPayment('open');
+        $this->addFee($order, '10');
+        $this->fakeMollie()->setPaymentStatus($payment['id'], 'paid');
+        $this->assertSame(200, $this->deliverWebhook($payment['id']));
+        $this->assertContains(
+            ['question' => 'amount_mismatch', 'mollieId' => $payment['id']],
+            $this->openQuestions($order)
+        );
+        $this->setGatewaySettingsForTest('paypal', ['activate_expiry_days_setting' => 'yes', 'order_dueDate' => '10']);
+        $this->lastModifiedAt($order, time() - 3600);
+        do_action('init');
+        $this->assertNotFalse(
+            has_action(self::CANCEL_UNPAID_ACTION),
+            'Nothing listens on the cancel-unpaid action, so the scenario proves nothing.'
+        );
+
+        // When
+        do_action(self::CANCEL_UNPAID_ACTION);
+
+        // Then
+        $fresh = $this->fresh($order);
+        $this->assertSame('pending', $fresh->get_status());
+        $this->assertSame([], $this->notesContaining($fresh, 'Unpaid order cancelled'));
+        $this->assertSame([], $this->fakeMollie()->requests('DELETE'));
     }
 
     /**

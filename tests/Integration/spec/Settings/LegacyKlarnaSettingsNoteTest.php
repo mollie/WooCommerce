@@ -86,6 +86,9 @@ class LegacyKlarnaSettingsNoteTest extends ExpressFlowTestCase
                 ? 'The row explains that the method cannot be active on the Payments API.'
                 : 'The row carries no Payments API note on the Orders API.'
         );
+        if ($expectNote) {
+            $this->assertNoteIsSeparatedFromStatus($row);
+        }
     }
 
     public function apiSelections(): array
@@ -94,6 +97,15 @@ class LegacyKlarnaSettingsNoteTest extends ExpressFlowTestCase
             'Payments API' => ['payment', true],
             'Orders API' => ['order', false],
         ];
+    }
+
+    private function assertNoteIsSeparatedFromStatus(string $row): void
+    {
+        $this->assertRegExp(
+            '~</span>\\s+<span class="mollie-settings-pm__api-note">~',
+            $row,
+            'The note is separated from the status text by a space.'
+        );
     }
 
     private function rowOf(string $gatewayId, string $html): ?string

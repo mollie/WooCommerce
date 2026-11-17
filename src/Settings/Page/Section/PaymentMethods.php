@@ -218,7 +218,7 @@ class PaymentMethods extends AbstractSection
         }
         $legacyKlarnaCanBeActive = $this->container->get('gateway.legacyKlarnaCanBeActive');
         if (!$legacyKlarnaCanBeActive((string) $paymentMethodId)) {
-            $messageOrLink .= '<span class="mollie-settings-pm__api-note">' . esc_html(__(
+            $messageOrLink .= ' <span class="mollie-settings-pm__api-note">' . esc_html(__(
                 'This method works only with the Orders API. It cannot be active in WooCommerce while the Payments API is selected.',
                 'mollie-payments-for-woocommerce'
             )) . '</span>';

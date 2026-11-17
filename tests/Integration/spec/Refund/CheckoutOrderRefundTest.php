@@ -135,7 +135,7 @@ class CheckoutOrderRefundTest extends ExpressFlowTestCase
         $this->assertCount(1, $this->fakeMollie()->requests('POST', "payments/{$paymentId}/refunds"));
         $this->assertInstanceOf(WP_Error::class, $refund, 'WooCommerce must be told the refund failed.');
         $this->assertStringContainsString($why, $refund->get_error_message());
-        $after = wc_get_order($order->get_id());
+        $after = $this->fresh($order);
         $this->assertSame([], $after->get_refunds());
         $this->assertSame(0.0, (float) $after->get_total_refunded());
         $this->assertSame([], $this->notesContaining($after, '- Payment: ' . $paymentId));

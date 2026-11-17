@@ -24,7 +24,7 @@ class RefundProcessorTest extends TestCase
     {
         parent::setUp();
 
-        when('esc_html')->returnArg();
+        when('wp_kses')->returnArg();
         when('is_wp_error')->alias(static function ($thing): bool {
             return $thing instanceof WP_Error;
         });
@@ -74,13 +74,25 @@ class RefundProcessorTest extends TestCase
         return [
             'an error result' => [
                 static function (): WP_Error {
-                    $mock = Mockery::mock(WP_Error::class);
-                    $mock->allows('get_error_message')->andReturn('The amount is higher than the remaining amount.');
-                    /** @var WP_Error $error */
-                    $error = $mock;
-                    return $error;
+                    return new class extends WP_Error {
+                        public function get_error_message()
+                        {
+                            return 'The amount is higher than the remaining amount.';
+                        }
+                    };
                 },
                 'The amount is higher than the remaining amount.',
+            ],
+            'an error result Mollie sent entity-encoded' => [
+                static function (): WP_Error {
+                    return new class extends WP_Error {
+                        public function get_error_message()
+                        {
+                            return 'The payment&#039;s remaining amount is too low.';
+                        }
+                    };
+                },
+                "The payment's remaining amount is too low.",
             ],
             'false' => [static fn () => false, null],
             'nothing' => [static fn () => null, null],

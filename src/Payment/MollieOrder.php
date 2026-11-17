@@ -186,7 +186,11 @@ class MollieOrder extends MollieObject
             $paymentObject = $this->getPaymentObject($paymentObject->data);
 
             if (! $paymentObject) {
-                $errorMessage = "Could not find active Mollie order for WooCommerce order ' . $orderId";
+                $errorMessage = sprintf(
+                    /* translators: %s: WooCommerce order id */
+                    __('Could not find active Mollie order for WooCommerce order %s.', 'mollie-payments-for-woocommerce'),
+                    $orderId
+                );
 
                 $this->logger->debug(__METHOD__ . ' - ' . $errorMessage);
 

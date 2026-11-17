@@ -10,7 +10,8 @@ use WC_Order;
 use WP_Error;
 
 /**
- * A refund asked for through the gateway exists in WooCommerce only if it exists at Mollie.
+ * A refund asked for through the gateway on a paid payment exists in WooCommerce only if it exists at Mollie.
+ * Payments that are only authorised (manual capture) are not covered here.
  */
 class RefundMollieDoesNotCreateTest extends ExpressFlowTestCase
 {
@@ -47,7 +48,7 @@ class RefundMollieDoesNotCreateTest extends ExpressFlowTestCase
         // Then
         $this->assertSame([], $this->fakeMollie()->refunds(), 'Mollie must hold no refund in this scenario.');
         $this->assertInstanceOf(WP_Error::class, $refund, 'WooCommerce must be told the refund failed.');
-        $this->assertStringContainsString($why, $refund->get_error_message());
+        $this->assertStringContainsString(sprintf($why, $order->get_id()), $refund->get_error_message());
         $after = $this->fresh($order);
         $this->assertSame([], $after->get_refunds(), 'No refund may remain on the order.');
         $this->assertSame(0.0, (float) $after->get_total_refunded());
@@ -60,15 +61,21 @@ class RefundMollieDoesNotCreateTest extends ExpressFlowTestCase
     {
         return [
             'Mollie refuses the refund' => ['mollieRefusesTheRefund', 'The refund cannot be created.'],
+            'Mollie gives a reason with an apostrophe' => ['mollieRefusesWithAnApostrophe', "The payment's remaining amount is too low."],
             'Mollie has an outage' => ['mollieHasAnOutage', 'Internal server error.'],
             'the payment is open at Mollie' => ['thePaymentIsOpenAtMollie', 'as it is not paid.'],
-            'Mollie does not know the payment' => ['mollieDoesNotKnowThePayment', 'Could not find active Mollie payment'],
+            'Mollie does not know the payment' => ['mollieDoesNotKnowThePayment', 'Could not find active Mollie payment for WooCommerce order %d.'],
         ];
     }
 
     private function mollieRefusesTheRefund(WC_Order $order, string $paymentId): void
     {
         $this->fakeMollie()->failNext('POST', "payments/{$paymentId}/refunds", 422, 'The refund cannot be created.');
+    }
+
+    private function mollieRefusesWithAnApostrophe(WC_Order $order, string $paymentId): void
+    {
+        $this->fakeMollie()->failNext('POST', "payments/{$paymentId}/refunds", 422, "The payment's remaining amount is too low.");
     }
 
     private function mollieHasAnOutage(WC_Order $order, string $paymentId): void
@@ -86,6 +93,42 @@ class RefundMollieDoesNotCreateTest extends ExpressFlowTestCase
         $order->update_meta_data('_mollie_payment_id', 'tr_notknowntomollie');
         $order->set_transaction_id('tr_notknowntomollie');
         $order->save();
+    }
+
+    /**
+     * @scenario Markup in Mollie's refusal never reaches WooCommerce
+     * Given a paid order of 100.00
+     * And Mollie refuses the refund with a reason that carries markup
+     * When the shop manager refunds 10.00 with "refund via Mollie" through WooCommerce
+     * Then WooCommerce gets the reason as plain text, without the markup
+     *
+     * @test
+     * @group security
+     * @group integration
+     * @group Refund
+     * @group REQ-396
+     */
+    public function it_hands_woocommerce_mollies_reason_without_markup(): void
+    {
+        // Given
+        [$order, $paymentId] = $this->paidOrderOf('100.00');
+        $this->fakeMollie()->failNext('POST', "payments/{$paymentId}/refunds", 422, '<img src=x onerror=alert(1)><script>alert(1)</script>The refund cannot be created.');
+
+        // When
+        $refund = wc_create_refund([
+            'order_id' => $order->get_id(),
+            'amount' => '10.00',
+            'reason' => 'Returned',
+            'refund_payment' => true,
+        ]);
+
+        // Then
+        $this->assertInstanceOf(WP_Error::class, $refund, 'WooCommerce must be told the refund failed.');
+        $message = $refund->get_error_message();
+        $this->assertStringContainsString('The refund cannot be created.', $message);
+        $this->assertStringNotContainsString('<img', $message);
+        $this->assertStringNotContainsString('<script', $message);
+        $this->assertSame([], $this->fresh($order)->get_refunds(), 'No refund may remain on the order.');
     }
 
     /**

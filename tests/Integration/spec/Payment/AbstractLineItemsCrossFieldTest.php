@@ -363,37 +363,20 @@ abstract class AbstractLineItemsCrossFieldTest extends IntegrationMockedTestCase
      * @test
      * @dataProvider serializePrecisions
      * @group REQ-300
-     * @group REQ-TBD-955
+     * @group REQ-568
      */
     public function test_vat_rate_is_encoded_with_at_most_two_decimals(string $serializePrecision): void
     {
         $originalPrecision = (string) ini_get('serialize_precision');
-        $taxClassSlug = '';
-        $rateId = 0;
+        $taxClass = $this->create_tax_class_with_rate('PIWOO 955 Rate', '19.0100');
+        $rateId = $taxClass['rateId'];
         $productId = 0;
         $order = null;
 
         try {
             // Given
-            $taxClass = WC_Tax::create_tax_class('PIWOO 955 Rate');
-            self::assertIsArray($taxClass, 'Setup: the tax class must be created.');
-            $taxClassSlug = $taxClass['slug'];
-            $rateId = WC_Tax::_insert_tax_rate([
-                'tax_rate_country' => '',
-                'tax_rate' => '19.0100',
-                'tax_rate_name' => 'VAT 19.01',
-                'tax_rate_priority' => 1,
-                'tax_rate_shipping' => 0,
-                'tax_rate_class' => $taxClassSlug,
-            ]);
-
-            $product = new WC_Product_Simple();
-            $product->set_name('PIWOO-955 Product');
-            $product->set_regular_price('100.00');
-            $product->set_tax_status('taxable');
-            $product->set_tax_class($taxClassSlug);
-            $product->set_status('publish');
-            $productId = $product->save();
+            $product = $this->create_product('PIWOO-955 Product', '100.00', 'taxable', $taxClass['slug']);
+            $productId = $product->get_id();
 
             $order = wc_create_order(['customer_id' => $this->customer_id]);
             $order->set_currency('EUR');
@@ -444,12 +427,7 @@ abstract class AbstractLineItemsCrossFieldTest extends IntegrationMockedTestCase
             if ($productId) {
                 wp_delete_post($productId, true);
             }
-            if ($rateId) {
-                WC_Tax::_delete_tax_rate($rateId);
-            }
-            if ($taxClassSlug !== '') {
-                WC_Tax::delete_tax_class_by('slug', $taxClassSlug);
-            }
+            $this->delete_tax_class_with_rate($taxClass);
         }
     }
 
@@ -462,7 +440,7 @@ abstract class AbstractLineItemsCrossFieldTest extends IntegrationMockedTestCase
      *        decimals: "19.01", "7.00", "19.01", "0.00" and "0.00"
      *
      * @test
-     * @group REQ-TBD-955
+     * @group REQ-568
      */
     public function test_every_vat_rate_is_a_two_decimal_string(): void
     {
@@ -555,7 +533,7 @@ abstract class AbstractLineItemsCrossFieldTest extends IntegrationMockedTestCase
      *   Then the product's vatRate is "19.01" and the fee's is "10.00", while every amount has no decimals
      *
      * @test
-     * @group REQ-TBD-955
+     * @group REQ-568
      */
     public function test_vat_rate_keeps_two_decimals_in_zero_decimal_currency(): void
     {

@@ -101,7 +101,7 @@ class PaymentLinesTest extends TestCase
      *
      * @dataProvider provide_vat_rates
      * @covers \Mollie\WooCommerce\Payment\LineItems\LineItemPriceCalculationTrait::formatVatRate
-     * @group REQ-TBD-955
+     * @group REQ-568
      */
     public function test_format_vat_rate_returns_two_decimal_string(float $rate, string $expected): void
     {

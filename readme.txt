@@ -230,6 +230,10 @@ Automatic updates should work like a charm; as always though, ensure you backup 
 
 == Changelog ==
 
+= 8.2.1 - 30-11-2026 =
+* Fixed - Line-item VAT rate could be sent to Mollie with a long decimal expansion on some PHP configurations
+* Developer - vatRate in the lines passed to the woocommerce_{gateway_id}_args filter is now always a two-decimal string (e.g. "19.01")
+
 = 8.2.0 - 27-10-2026 =
 * Feature - Mollie express checkout on the block checkout: Apple Pay, Google Pay and PayPal in one express area (shipping limited)
 * Fixed - API error when a line item is discounted below zero

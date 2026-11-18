@@ -10,6 +10,7 @@ use Mollie\WooCommerceTests\Integration\Common\Traits\ExpressCheckoutFixtures;
 use Mollie\WooCommerceTests\Integration\Common\Traits\WebhookOrderFixtures;
 use WC_Order;
 use WC_Order_Refund;
+use WP_Error;
 
 /**
  * A refund the merchant makes from the WooCommerce order screen, "refund via Mollie", on an order
@@ -52,6 +53,7 @@ class CheckoutOrderRefundTest extends ExpressFlowTestCase
      *   And a full refund leaves the order refunded, a partial one being processed
      *
      * @test
+     * @group REQ-396
      * @dataProvider refunds
      * @covers \Mollie\WooCommerce\Payment\MolliePayment::refund
      */
@@ -98,21 +100,22 @@ class CheckoutOrderRefundTest extends ExpressFlowTestCase
     }
 
     /**
-     * Scenario: a refund request Mollie does not accept
-     *   Given a paid order
-     *   And Mollie will not accept a refund for it: the payment is no longer paid there, or the
-     *       amount is more than is left
-     *   When the merchant asks for a refund with "refund via Mollie"
-     *   Then the outcome on both sides is the one pinned here
-     *
-     * A characterisation: it holds the current outcome still while the code around it moves.
+     * @scenario WooCommerce is told why Mollie did not refund
+     * Given a paid order
+     * And Mollie will not accept a refund for it: the payment is no longer paid there, or the
+     *     amount is more than is left
+     * When the merchant asks for a refund with "refund via Mollie"
+     * Then WooCommerce gets an error carrying Mollie's reason, which differs between the two
+     * And the order keeps no refund and no refund note, and Mollie holds no refund
      *
      * @test
+     * @group REQ-396
      * @dataProvider refundsMollieDoesNotAccept
      * @covers \Mollie\WooCommerce\Gateway\Refund\RefundProcessor::refundOrderPayment
      */
-    public function it_keeps_the_outcome_of_a_refund_request_mollie_does_not_accept(bool $notPaidAnyMore): void
+    public function it_tells_woocommerce_why_mollie_did_not_refund(bool $notPaidAnyMore, string $why): void
     {
+        // Given
         [$order, $paymentId] = $this->paidOrder('ideal');
         if ($notPaidAnyMore) {
             $this->fakeMollie()->setPaymentStatus($paymentId, 'open');
@@ -120,28 +123,32 @@ class CheckoutOrderRefundTest extends ExpressFlowTestCase
             $this->fakeMollie()->failNext('POST', "payments/{$paymentId}/refunds", 422, 'The amount is higher than the remaining amount.', 'amount');
         }
 
+        // When
         $refund = wc_create_refund([
             'order_id' => $order->get_id(),
             'amount' => '1.00',
             'refund_payment' => true,
         ]);
 
+        // Then
         $this->assertSame([], $this->fakeMollie()->refunds());
         $this->assertCount(1, $this->fakeMollie()->requests('POST', "payments/{$paymentId}/refunds"));
-        $this->assertInstanceOf(WC_Order_Refund::class, $refund);
+        $this->assertInstanceOf(WP_Error::class, $refund, 'WooCommerce must be told the refund failed.');
+        $this->assertStringContainsString($why, $refund->get_error_message());
         $after = $this->fresh($order);
-        $this->assertSame(1.0, (float) $after->get_total_refunded());
+        $this->assertSame([], $after->get_refunds());
+        $this->assertSame(0.0, (float) $after->get_total_refunded());
         $this->assertSame([], $this->notesContaining($after, '- Payment: ' . $paymentId));
     }
 
     /**
-     * @return array<string, array{0: bool}>
+     * @return array<string, array{0: bool, 1: string}>
      */
     public function refundsMollieDoesNotAccept(): array
     {
         return [
-            'the payment is not paid any more' => [true],
-            'the amount is more than is left' => [false],
+            'the payment is not paid any more' => [true, 'The payment cannot be refunded in its current state.'],
+            'the amount is more than is left' => [false, 'The amount is higher than the remaining amount.'],
         ];
     }
 

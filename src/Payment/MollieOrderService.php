@@ -364,19 +364,32 @@ class MollieOrderService
                 $needsPayment = $this->orderNeedsPayment($order);
                 $inLinkedMollieOrder = MolliePaymentAttempt::belongsToLinkedMollieOrder($order, $payment);
                 $paysOrderTotal = $this->paysOrderTotal($payment, $order);
-                $verdict = WebhookGuards::decide(true, $tracksThisPayment, $createdForOrder, $status, $needsPayment, $inLinkedMollieOrder, $paysOrderTotal);
+                $isSubscriptionObject = function_exists('wcs_is_subscription') && wcs_is_subscription($order);
+                $verdict = WebhookGuards::decide(
+                    true,
+                    $tracksThisPayment,
+                    $createdForOrder,
+                    $status,
+                    $needsPayment,
+                    $inLinkedMollieOrder,
+                    $paysOrderTotal,
+                    $isSubscriptionObject
+                );
                 $this->logWebhookGuards($order, $verdict, sprintf(
-                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d paysTotal=%d',
+                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d paysTotal=%d subscription=%d',
                     (int) $tracksThisPayment,
                     (int) $createdForOrder,
                     $status,
                     (int) $needsPayment,
-                    (int) $paysOrderTotal
+                    (int) $paysOrderTotal,
+                    (int) $isSubscriptionObject
                 ));
 
-                if ($verdict === WebhookGuards::PAID_ELSEWHERE) {
+                if ($verdict === WebhookGuards::NOT_PAYABLE || $verdict === WebhookGuards::PAID_ELSEWHERE) {
                     // Its refunds and chargebacks are not the order's money: they must not change the order.
-                    $this->recordPaymentNotApplied($order, $payment, WebhookGuards::PAID_ELSEWHERE);
+                    if (WebhookGuards::tookMoney($status)) {
+                        $this->recordPaymentNotApplied($order, $payment, $verdict);
+                    }
                     return true;
                 }
 

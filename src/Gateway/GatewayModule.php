@@ -420,7 +420,11 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
         if (class_exists('WC_Subscription')) {
             // Do not disable if account page is also checkout
             // (workaround for bug in WC), do disable on change payment method page (param)
-            if ((!is_checkout() && is_account_page()) || !empty($_GET['change_payment_method'])) {
+            if (
+                (!is_checkout() && is_account_page())
+                || !empty($_GET['change_payment_method'])
+                || $this->isOrderPayOfASubscription()
+            ) {
                 foreach ($available_gateways as $key => $value) {
                     if (strpos($key, 'mollie_') !== false) {
                         unset($available_gateways[$key]);
@@ -430,6 +434,15 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
         }
 
         return $available_gateways;
+    }
+
+    // WooCommerce Subscriptions zeroes a subscription's total on its order-pay page; only the renewal order carries what is owed.
+    private function isOrderPayOfASubscription(): bool
+    {
+        global $wp;
+        $orderPayId = isset($wp->query_vars['order-pay']) ? absint($wp->query_vars['order-pay']) : 0;
+
+        return $orderPayId > 0 && function_exists('wcs_is_subscription') && wcs_is_subscription($orderPayId);
     }
 
     /**

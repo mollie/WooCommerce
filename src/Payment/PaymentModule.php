@@ -15,6 +15,7 @@ use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\Resources\Refund;
 use Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler;
 use Mollie\WooCommerce\Gateway\Refund\OrderItemsRefunder;
+use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\MerchantCapture\Capture\Action\CapturePayment;
 use Mollie\WooCommerce\Payment\Webhooks\RestApi;
 use Mollie\WooCommerce\PaymentMethods\InstructionStrategies\OrderInstructionsManager;
@@ -330,15 +331,34 @@ class PaymentModule implements ServiceModule, ExecutableModule
         $mollieOrderService = $this->container->get(MollieOrderService::class);
         try {
             $mollieOrderService->doPaymentForOrder($order, '', true);
-        } catch (OrderLockTimeout | MollieCallFailed) {
-            // Locked by another request, or Mollie could not be asked: the order is shown as it is.
+        } catch (OrderLockTimeout) {
+            // Locked by another request: the lock logged it, the order is shown as it is.
             return $order;
-        } catch (\Throwable) {
+        } catch (MollieCallFailed $failure) {
+            $this->logSettleFailed($order, $failure->kind());
+            return $order;
+        } catch (\Throwable $unexpected) {
+            $this->logSettleFailed($order, (new \ReflectionClass($unexpected))->getShortName());
             return $order;
         }
         $fresh = wc_get_order($order->get_id());
 
         return $fresh instanceof WC_Order ? $fresh : $order;
+    }
+
+    /**
+     * Event `return.settle_failed`: only the kind, never the exception text, which can carry Mollie's own words.
+     */
+    private function logSettleFailed(WC_Order $order, string $kind): void
+    {
+        try {
+            $this->container->get(EventLog::class)->warning(
+                'return.settle_failed',
+                ['order' => $order->get_id(), 'kind' => $kind]
+            );
+        } catch (\Throwable) {
+            // The redirect matters more than the log line.
+        }
     }
 
     /**

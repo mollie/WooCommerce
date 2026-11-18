@@ -143,6 +143,82 @@ class PaidRetryThankYouPageTest extends ExpressFlowTestCase
     }
 
     /**
+     * Scenario: a failed settle on return leaves a trace (review of the PIWOO-946 PR)
+     *   Given a failed card order whose paid retry Mollie cannot be asked about (it answers 500)
+     *   When the shopper returns from Mollie
+     *   Then one warning return.settle_failed names the order and the kind of failure
+     *
+     * @test
+     * @group REQ-320
+     */
+    public function it_logs_why_the_return_did_not_settle_when_mollie_cannot_be_asked(): void
+    {
+        // Given
+        $order = $this->failedOrderRetriedWith('paid', self::CARD_DETAILS);
+        $this->fakeMollie()->failNext('GET', 'payments', 500);
+        $this->logger()->reset();
+
+        // When
+        $this->returnFromMollie($order);
+
+        // Then
+        $records = $this->settleFailedRecords();
+        $this->assertCount(1, $records);
+        $this->assertSame($order->get_id(), $records[0]['context']['order']);
+        $this->assertSame('outage', $records[0]['context']['kind']);
+    }
+
+    /**
+     * Scenario: an unexpected error on return is seen, not swallowed (review of the PIWOO-946 PR)
+     *   Given a failed card order whose paid retry Mollie reports as paid
+     *   And something throws while the order is completed
+     *   When the shopper returns from Mollie
+     *   Then the return goes on without an error and the shopper is redirected
+     *   And one warning return.settle_failed names the order and the exception class, not its text
+     *
+     * @test
+     * @group REQ-320
+     */
+    public function it_logs_an_unexpected_error_on_return_and_still_redirects(): void
+    {
+        // Given
+        $order = $this->failedOrderRetriedWith('paid', self::CARD_DETAILS);
+        $thrower = static function (): void {
+            throw new \TypeError('secret detail');
+        };
+        add_action('woocommerce_payment_complete', $thrower);
+        $this->logger()->reset();
+
+        // When
+        try {
+            $redirectUrl = $this->returnFromMollie($order);
+        } finally {
+            remove_action('woocommerce_payment_complete', $thrower);
+        }
+
+        // Then
+        $this->assertNotSame('', $redirectUrl);
+        $records = $this->settleFailedRecords();
+        $this->assertCount(1, $records);
+        $this->assertSame($order->get_id(), $records[0]['context']['order']);
+        $this->assertSame('TypeError', $records[0]['context']['kind']);
+        $this->assertStringNotContainsString('secret detail', $this->logger()->dump());
+    }
+
+    /**
+     * @return array<int, array{level: string, message: string, context: array<mixed>}>
+     */
+    private function settleFailedRecords(): array
+    {
+        return array_values(array_filter(
+            $this->logger()->records('warning'),
+            static function (array $record): bool {
+                return $record['message'] === 'return.settle_failed';
+            }
+        ));
+    }
+
+    /**
      * The state the reporter describes: attempt 1 failed (its webhook failed the order), attempt 2
      * created from the order-pay page and paid at Mollie, its webhook still on the way.
      */

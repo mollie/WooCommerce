@@ -46,6 +46,8 @@ class PreviousAttemptGuardsTest extends TestCase
             'payment expired' => ['payment', 'expired', false, PreviousAttemptGuards::START_NEW],
             'payment failed' => ['payment', 'failed', false, PreviousAttemptGuards::START_NEW],
             'payment not read' => ['payment', '', false, PreviousAttemptGuards::UNKNOWN],
+            'payment unknown to Mollie' => ['payment', PreviousAttemptGuards::NOT_FOUND, false, PreviousAttemptGuards::START_NEW],
+            'order unknown to Mollie' => ['order', PreviousAttemptGuards::NOT_FOUND, false, PreviousAttemptGuards::START_NEW],
             'order paid' => ['order', 'paid', false, PreviousAttemptGuards::APPLY],
             'order authorized, cancelable' => ['order', 'authorized', true, PreviousAttemptGuards::APPLY],
             'order shipping, cancelable' => ['order', 'shipping', true, PreviousAttemptGuards::APPLY],

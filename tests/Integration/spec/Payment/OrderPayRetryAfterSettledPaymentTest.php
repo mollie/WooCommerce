@@ -231,6 +231,33 @@ class OrderPayRetryAfterSettledPaymentTest extends ExpressFlowTestCase
     }
 
     /**
+     * @scenario an earlier payment Mollie does not know does not block the retry
+     *   Given a pending order linked to a payment id that Mollie answers 404 for
+     *   When the shopper submits the pay-for-order form again
+     *   Then exactly one new payment is created
+     *   And no error notice is shown
+     *
+     * @test
+     * @group REQ-277
+     */
+    public function it_starts_a_new_payment_when_mollie_does_not_know_the_earlier_payment(): void
+    {
+        // Given
+        $order = $this->pendingOrder('mollie_wc_gateway_ideal');
+        $order->update_meta_data('_mollie_payment_id', 'tr_unknownToMollie');
+        $order->update_meta_data('_mollie_payment_method', 'mollie_wc_gateway_ideal');
+        $order->save();
+
+        // When
+        $location = $this->submitOrderPayForm($this->fresh($order), 'mollie_wc_gateway_ideal');
+
+        // Then
+        $this->assertCount(1, $this->paymentsCreatedAtMollie(), 'A payment Mollie does not know must not block the retry.');
+        $this->assertSame([], wc_get_notices('error'));
+        $this->assertStringContainsString('mollie.com/checkout', (string) $location);
+    }
+
+    /**
      * @scenario the shopper is sent back when the settled payment cannot be read a second time
      *   Given a pending order linked to a payment Mollie reports as paid, its webhook not processed
      *   And Mollie answers with an error when that payment is read again to apply it

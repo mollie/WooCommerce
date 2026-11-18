@@ -870,8 +870,8 @@ class PaymentProcessor implements PaymentProcessorInterface
         }
         [$resource, $attemptId] = $linked;
 
-        $attempt = $this->fetchEarlierAttempt($resource, $attemptId, $apiKey);
-        $status = (string) ($attempt?->status ?? '');
+        [$attempt, $notFound] = $this->fetchEarlierAttempt($resource, $attemptId, $apiKey);
+        $status = $notFound ? PreviousAttemptGuards::NOT_FOUND : (string) ($attempt?->status ?? '');
         $cancelable = (bool) ($attempt?->isCancelable ?? false);
 
         $verdict = PreviousAttemptGuards::decide($resource, $status, $cancelable);
@@ -895,8 +895,10 @@ class PaymentProcessor implements PaymentProcessorInterface
             );
             return ['result' => 'failure'];
         }
-        // Only an attempt that could not be read is null, and that verdict returned above.
-        assert($attempt !== null);
+        if ($attempt === null) {
+            // Mollie does not know the attempt (404): there is nothing to cancel or reuse.
+            return null;
+        }
         if ($verdict === PreviousAttemptGuards::CANCEL) {
             $this->cancelEarlierAttempt($order, $apiKey, $attemptId, $attempt);
             return null;
@@ -928,18 +930,22 @@ class PaymentProcessor implements PaymentProcessorInterface
     }
 
     /**
-     * @return \Mollie\Api\Resources\Order|Payment|null null when Mollie could not be read
+     * @return array{0: \Mollie\Api\Resources\Order|Payment|null, 1: bool} the attempt (null when it could not be read)
+     *     and whether Mollie answered 404, so it does not know the attempt
      */
     private function fetchEarlierAttempt(string $resource, string $attemptId, string $apiKey)
     {
         try {
             $apiClient = $this->apiHelper->getApiClient($apiKey);
 
-            return $resource === PreviousAttemptGuards::RESOURCE_ORDER
-                ? $apiClient->orders->get($attemptId)
-                : $apiClient->payments->get($attemptId);
-        } catch (ApiException) {
-            return null;
+            return [
+                $resource === PreviousAttemptGuards::RESOURCE_ORDER
+                    ? $apiClient->orders->get($attemptId)
+                    : $apiClient->payments->get($attemptId),
+                false,
+            ];
+        } catch (ApiException $exception) {
+            return [null, $exception->getCode() === 404];
         }
     }
 

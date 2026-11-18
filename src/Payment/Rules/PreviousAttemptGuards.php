@@ -24,6 +24,9 @@ final class PreviousAttemptGuards
     // Mollie could not be read: the state is not known, so nothing new is started.
     public const UNKNOWN = 'unknown';
 
+    // The status for an attempt Mollie does not know (answers 404): nothing to apply or cancel.
+    public const NOT_FOUND = 'not_found';
+
     private const MONEY_TAKEN = [
         self::RESOURCE_PAYMENT => ['paid', 'authorized'],
         self::RESOURCE_ORDER => ['paid', 'authorized', 'shipping', 'completed'],
@@ -35,12 +38,15 @@ final class PreviousAttemptGuards
     ];
 
     /**
-     * @param string $status The attempt's status at Mollie, '' when it could not be read.
+     * @param string $status The attempt's status at Mollie, '' when it could not be read, NOT_FOUND when Mollie does not know it.
      */
     public static function decide(string $resource, string $status, bool $cancelable): string
     {
         if ($status === '') {
             return self::UNKNOWN;
+        }
+        if ($status === self::NOT_FOUND) {
+            return self::START_NEW;
         }
         if (in_array($status, self::MONEY_TAKEN[$resource] ?? [], true)) {
             return self::APPLY;

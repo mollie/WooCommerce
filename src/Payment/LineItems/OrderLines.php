@@ -88,7 +88,7 @@ class OrderLines implements LineItemProvider
             'type' => $orderTotalDiff > 0 ? 'surcharge' : 'discount',
             'name' => __('Rounding difference', 'mollie-payments-for-woocommerce'),
             'quantity' => 1,
-            'vatRate' => 0,
+            'vatRate' => $this->formatVatRate(0.0),
             'unitPrice' =>  [
                 'currency' => $this->currency,
                 'value' => $this->dataHelper->formatCurrencyValue($orderTotalDiff, $this->currency),
@@ -159,7 +159,7 @@ class OrderLines implements LineItemProvider
                     'type' => ($product instanceof \WC_Product && $product->is_virtual()) ? 'digital' : 'physical',
                     'name' => $this->get_item_name($cart_item),
                     'quantity' => $this->get_item_quantity($cart_item),
-                    'vatRate' => $vatRate,
+                    'vatRate' => $this->formatVatRate($vatRate),
                     'unitPrice' =>  [
                         'currency' => $this->currency,
                         'value' => $this->dataHelper->formatCurrencyValue($mollieUnit['grossPrice'], $this->currency),
@@ -236,7 +236,7 @@ class OrderLines implements LineItemProvider
                     'type' => 'shipping_fee',
                     'name' => $shipping_method->get_name() ?: __('Shipping', 'mollie-payments-for-woocommerce'),
                     'quantity' => 1,
-                    'vatRate' => $vatRate,
+                    'vatRate' => $this->formatVatRate($vatRate),
                     'unitPrice' =>  [
                         'currency' => $this->currency,
                         'value' => $this->dataHelper->formatCurrencyValue(
@@ -307,7 +307,7 @@ class OrderLines implements LineItemProvider
                     'type' => $cart_fee_total > 0 ? 'surcharge' : 'discount',
                     'name' => $cart_fee['name'],
                     'quantity' => 1,
-                    'vatRate' => $this->dataHelper->formatCurrencyValue($cart_fee_vat_rate, $this->currency),
+                    'vatRate' => $this->formatVatRate((float) $cart_fee_vat_rate),
                     'unitPrice' =>  [
                         'currency' => $this->currency,
                         'value' => $this->dataHelper->formatCurrencyValue($cart_fee_total, $this->currency),
@@ -352,7 +352,7 @@ class OrderLines implements LineItemProvider
                             $this->currency
                         ),
                     ],
-                    'vatRate' => 0,
+                    'vatRate' => $this->formatVatRate(0.0),
                     'quantity' => 1,
                     'totalAmount' => [
                         'currency' => $this->currency,

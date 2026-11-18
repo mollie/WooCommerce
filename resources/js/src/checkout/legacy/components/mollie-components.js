@@ -234,7 +234,16 @@ function componentByName (name, mollie, settings, mollieComponentsMap)
 
 function unmountComponents (mollieComponentsMap)
 {
-    mollieComponentsMap.forEach(component => component.unmount())
+	// Mollie unmounts a component itself once its node left the DOM; a second unmount throws.
+	mollieComponentsMap.forEach( ( component, name ) => {
+		try {
+			component.unmount();
+		} catch ( error ) {
+			console.warn(
+				`Mollie Components: could not unmount ${ name }: ${ error.message }`
+			);
+		}
+	} );
 }
 
 function mountComponent (

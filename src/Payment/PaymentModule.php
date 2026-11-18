@@ -15,11 +15,13 @@ use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\Resources\Refund;
 use Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler;
 use Mollie\WooCommerce\Gateway\Refund\OrderItemsRefunder;
+use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\MerchantCapture\Capture\Action\CapturePayment;
 use Mollie\WooCommerce\Payment\Webhooks\RestApi;
 use Mollie\WooCommerce\PaymentMethods\InstructionStrategies\OrderInstructionsManager;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
+use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
 use Psr\Container\ContainerInterface;
@@ -210,8 +212,13 @@ class PaymentModule implements ServiceModule, ExecutableModule
         $mollieOrderService = $this->container->get(MollieOrderService::class);
         try {
             $checked = $mollieOrderService->doPaymentForOrder($order);
-        } catch (OrderLockTimeout $busy) {
-            // Busy elsewhere; the next run looks again.
+        } catch (OrderLockTimeout) {
+            // Not known to be unpaid; the next run looks again.
+            return;
+        } catch (MollieCallFailed $failure) {
+            $eventLog = $this->container->get(EventLog::class);
+            assert($eventLog instanceof EventLog);
+            $eventLog->warning('order.unpaid.kept', ['order' => $order->get_id(), 'kind' => $failure->kind()]);
             return;
         }
         if ($checked) {

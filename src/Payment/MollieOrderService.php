@@ -140,8 +140,11 @@ class MollieOrderService
             try {
                 $this->onWebhookActionFallback($order_id, $key, $transactionID);
                 return;
-            } catch (OrderLockTimeout $timeout) {
+            } catch (OrderLockTimeout) {
                 $this->httpResponse->setHttpResponseCode(503);
+                return;
+            } catch (MollieCallFailed $failure) {
+                $this->retryLater($transactionID, $failure);
                 return;
             }
         }
@@ -169,11 +172,24 @@ class MollieOrderService
             if (!$this->doPaymentForOrder($order)) {
                 $this->httpResponse->setHttpResponseCode(400);
             }
-        } catch (OrderLockTimeout $timeout) {
+        } catch (OrderLockTimeout) {
+            // Nothing was written; Mollie retries.
             $this->httpResponse->setHttpResponseCode(503);
+            return;
+        } catch (MollieCallFailed $failure) {
+            $this->retryLater($transactionID, $failure);
             return;
         }
         // Status 200
+    }
+
+    /**
+     * Mollie could not be asked for the payment's status: nothing was written, so Mollie must deliver again.
+     */
+    private function retryLater(string $transactionId, MollieCallFailed $failure): void
+    {
+        $this->eventLog->warning('webhook.failed', ['mollie_id' => $transactionId, 'kind' => $failure->kind()]);
+        $this->httpResponse->setHttpResponseCode(503);
     }
 
     /**
@@ -215,6 +231,7 @@ class MollieOrderService
      * @param string $payment_object_id
      * @return void
      * @throws OrderLockTimeout
+     * @throws MollieCallFailed
      */
     public function onWebhookActionFallback(string $order_id, string $key, string $payment_object_id)
     {
@@ -259,8 +276,11 @@ class MollieOrderService
 
         try {
             return $this->doPaymentForOrder($order);
-        } catch (OrderLockTimeout $timeout) {
-            // Locked by another request, so not unpaid.
+        } catch (OrderLockTimeout) {
+            // Locked by another request: not known to be unpaid.
+            return true;
+        } catch (MollieCallFailed $failure) {
+            $this->eventLog->warning('order.unpaid.kept', ['order' => $order->get_id(), 'kind' => $failure->kind()]);
             return true;
         }
     }
@@ -271,6 +291,7 @@ class MollieOrderService
      * @param \WC_Order $order The order object for which the payment is being processed.
      * @return bool Returns true if the payment was successfully processed, false otherwise.
      * @throws OrderLockTimeout
+     * @throws MollieCallFailed Mollie could not be asked for the status (any error but 404); nothing was written.
      */
     public function doPaymentForOrder(\WC_Order $order, $payment_object_id = ''): bool
     {
@@ -283,7 +304,6 @@ class MollieOrderService
         }
         $this->setGateway($gateway);
 
-        $test_mode = $this->data->getActiveMolliePaymentMode($order->get_id()) === 'test';
         if (empty($payment_object_id)) {
             $payment_object_id = $order->get_transaction_id();
         }
@@ -307,7 +327,7 @@ class MollieOrderService
             return false;
         }
 
-        $payment = $payment_object->getPaymentObject($payment_object->data(), $test_mode, false);
+        $payment = $this->paymentAtMollie($payment_object);
         if (!$payment) {
             $this->logger->debug(__METHOD__ . ": payment $payment_object_id not found.", [true]);
             return false;
@@ -489,6 +509,28 @@ class MollieOrderService
             'amount' => $amount,
             'currency' => $currency,
         ]);
+    }
+
+    /**
+     * Null when Mollie answers 404.
+     *
+     * @param MolliePayment|MollieOrder $paymentObject
+     * @return Payment|Order|null
+     * @throws MollieCallFailed Mollie could not be asked: any other error, or no answer.
+     */
+    private function paymentAtMollie($paymentObject)
+    {
+        try {
+            return $paymentObject->fetchPaymentObject($paymentObject->data());
+        } catch (ApiException $exception) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
+            $failure = MollieCallFailed::fromRead($exception);
+            if ($failure->kind() !== MollieCallFailed::NOT_FOUND) {
+                throw $failure;
+            }
+
+            return null;
+        }
     }
 
     private function logWebhookGuards(WC_Order $order, string $verdict, string $inputs): void
@@ -1199,6 +1241,9 @@ class MollieOrderService
         return isset($queryParams['order_id']) ? sanitize_text_field($queryParams['order_id']) : '';
     }
 
+    /**
+     * @throws MollieCallFailed Mollie could not be asked for the payment (any error but 404).
+     */
     public function getRedirectUrlFromPaymentObject($transactionID): string
     {
         try {
@@ -1213,7 +1258,7 @@ class MollieOrderService
             $this->logger->debug($exception->getMessage());
             return '';
         }
-        $payment = $payment_object->getPaymentObject($payment_object->data());
+        $payment = $this->paymentAtMollie($payment_object);
         if (!$payment) {
             $this->logger->debug(__METHOD__ . ": payment $transactionID not found.", [true]);
             return '';
@@ -1231,6 +1276,8 @@ class MollieOrderService
      * calls at once, before the checkout request has linked it, and answers a token order without a
      * redirectUrl. The data comes from Mollie, which the plugin just asked; payments (tr_) are never
      * matched this way (UnlinkedPaymentMatch).
+     *
+     * @throws MollieCallFailed Mollie could not be asked for the order (any error but 404).
      */
     public function orderNamedByPayment(string $transactionID): ?WC_Order
     {
@@ -1239,7 +1286,7 @@ class MollieOrderService
         if ($isMollieOrder) {
             try {
                 $paymentObject = $this->paymentFactory->getPaymentObject($transactionID);
-                $mollieOrder = $paymentObject ? $paymentObject->getPaymentObject($paymentObject->data()) : null;
+                $mollieOrder = $paymentObject ? $this->paymentAtMollie($paymentObject) : null;
             } catch (ApiException $exception) {
                 return null;
             }

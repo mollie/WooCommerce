@@ -5,8 +5,8 @@ namespace Mollie\WooCommerce\Payment\Webhooks;
 use Mollie\Api\Exceptions\ApiException;
 use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Payment\OrderLockTimeout;
-use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Payment\MollieOrderService;
+use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Webhooks\WebhookTestService;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Psr\Log\LoggerInterface;
@@ -139,8 +139,8 @@ class RestApi
      * @return \WP_REST_Response A response object with the corresponding status code.
      * - 200: When the request is successfully handled, whether for testing, no results, or successful processing.
      * - 404: When the "id" parameter is not provided in the request.
-     * - 503: When the order's lock could not be taken, or Mollie could not be asked about an express
-     *        payment; nothing was written and Mollie retries.
+     * - 503: When the order's lock could not be taken, or Mollie could not be asked for the payment
+     *        (any error but 404, or no answer); nothing was written and Mollie retries.
      */
     public function callback(WP_REST_Request $request)
     {
@@ -194,6 +194,8 @@ class RestApi
                 return new \WP_REST_Response(null, 200);
             } catch (OrderLockTimeout $timeout) {
                 return new \WP_REST_Response(null, 503);
+            } catch (MollieCallFailed $failure) {
+                return $this->retryLater((string) $transactionID, $failure);
             } catch (ApiException $exception) {
                 // The exception text carries Mollie's response body, so it is not logged.
                 $this->log->warning('webhook.failed', ['mollie_id' => (string) $transactionID, 'kind' => 'outage']);
@@ -210,9 +212,21 @@ class RestApi
             $this->mollieOrderService->doPaymentForOrder($orders[0]);
         } catch (OrderLockTimeout $timeout) {
             return new \WP_REST_Response(null, 503);
+        } catch (MollieCallFailed $failure) {
+            return $this->retryLater((string) $transactionID, $failure);
         }
 
         return new \WP_REST_Response(null, 200);
+    }
+
+    /**
+     * Mollie could not be asked for the payment's status: nothing was written, so Mollie must deliver again.
+     */
+    private function retryLater(string $transactionId, MollieCallFailed $failure): \WP_REST_Response
+    {
+        $this->log->warning('webhook.failed', ['mollie_id' => $transactionId, 'kind' => $failure->kind()]);
+
+        return new \WP_REST_Response(null, 503);
     }
 
     /**

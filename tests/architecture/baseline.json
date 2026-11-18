@@ -4,7 +4,7 @@
     "static-properties": 6,
     "class-from-string": 11,
     "method-classes-with-hooks": 8,
-    "orders-api-symbols": 25,
+    "orders-api-symbols": 24,
     "data-importers": 31,
     "superglobals-outside-entry": 23,
     "mutating-sdk-calls": 14,

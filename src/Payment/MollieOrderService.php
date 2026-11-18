@@ -358,12 +358,13 @@ class MollieOrderService
                     $isSubscriptionObject
                 );
                 $this->logWebhookGuards($order, $verdict, sprintf(
-                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d paysTotal=%d',
+                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d paysTotal=%d subscription=%d',
                     (int) $tracksThisPayment,
                     (int) $createdForOrder,
                     $status,
                     (int) $needsPayment,
-                    (int) $paysOrderTotal
+                    (int) $paysOrderTotal,
+                    (int) $isSubscriptionObject
                 ));
 
                 if ($verdict === WebhookGuards::NOT_PAYABLE || $verdict === WebhookGuards::PAID_ELSEWHERE) {

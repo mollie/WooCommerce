@@ -363,6 +363,14 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         $this->assertCount(1, $events);
         $this->assertSame('not_payable', $events[0]['context']['reason'] ?? null);
         $this->assertSame($subscription->get_id(), $events[0]['context']['order'] ?? null);
+        // The not_payable verdict shows why: the log names the subscription flag.
+        $decided = array_values(array_filter($this->logger()->records(), static function (array $record): bool {
+            return $record['message'] === 'rule.decided'
+                && ($record['context']['rule'] ?? null) === 'WebhookGuards'
+                && ($record['context']['verdict'] ?? null) === 'not_payable';
+        }));
+        $this->assertNotEmpty($decided);
+        $this->assertStringEndsWith('subscription=1', (string) ($decided[0]['context']['inputs'] ?? ''));
     }
 
     /**

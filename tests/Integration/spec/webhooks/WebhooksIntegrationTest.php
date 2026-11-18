@@ -110,7 +110,8 @@ class WebhooksIntegrationTest extends IntegrationMockedTestCase
         $this->mockSuccessfulPaymentGet($transactionId, 'paid', [
             'metadata' => ['order_id' => $orderId],
             'method' => 'ideal',
-            'mode' => 'test'
+            'mode' => 'test',
+            'amount' => ['value' => number_format((float) $order->get_total(), 2, '.', ''), 'currency' => $order->get_currency()],
         ]);
 
         $mockedServices = $this->getMockedApiServices();
@@ -578,6 +579,7 @@ class WebhooksIntegrationTest extends IntegrationMockedTestCase
             'metadata' => ['order_id' => $orderId],
             'method' => 'ideal',
             'mode' => 'test',
+            'amount' => ['value' => number_format((float) $order->get_total(), 2, '.', ''), 'currency' => $order->get_currency()],
         ]);
         $container = $this->bootstrapModule($this->getMockedApiServices());
         $this->setupWebhookRequest($orderId, $order->get_order_key(), $transactionId);

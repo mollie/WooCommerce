@@ -363,18 +363,35 @@ class MollieOrderService
 
                 $needsPayment = $this->orderNeedsPayment($order);
                 $inLinkedMollieOrder = MolliePaymentAttempt::belongsToLinkedMollieOrder($order, $payment);
-                $verdict = WebhookGuards::decide(true, $tracksThisPayment, $createdForOrder, $status, $needsPayment, $inLinkedMollieOrder);
+                $paysOrderTotal = $this->paysOrderTotal($payment, $order);
+                $verdict = WebhookGuards::decide(true, $tracksThisPayment, $createdForOrder, $status, $needsPayment, $inLinkedMollieOrder, $paysOrderTotal);
                 $this->logWebhookGuards($order, $verdict, sprintf(
-                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d',
+                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d paysTotal=%d',
                     (int) $tracksThisPayment,
                     (int) $createdForOrder,
                     $status,
-                    (int) $needsPayment
+                    (int) $needsPayment,
+                    (int) $paysOrderTotal
                 ));
 
                 if ($verdict === WebhookGuards::PAID_ELSEWHERE) {
                     // Its refunds and chargebacks are not the order's money: they must not change the order.
-                    $this->recordPaymentNotApplied($order, $payment);
+                    $this->recordPaymentNotApplied($order, $payment, WebhookGuards::PAID_ELSEWHERE);
+                    return true;
+                }
+
+                /**
+                 * Filter: accept a paid or authorized payment that is not the order total in its currency.
+                 *
+                 * @param bool $accept Default false: the order stays unpaid.
+                 * @param WC_Order $order The order, read under the lock.
+                 * @param Payment|Order $payment The payment as Mollie returned it.
+                 */
+                if (
+                    $verdict === WebhookGuards::AMOUNT_MISMATCH
+                    && !(bool) apply_filters($this->pluginId . '_accept_paid_amount_mismatch', false, $order, $payment)
+                ) {
+                    $this->recordPaymentNotApplied($order, $payment, WebhookGuards::AMOUNT_MISMATCH);
                     return true;
                 }
 
@@ -485,10 +502,10 @@ class MollieOrderService
      *
      * @param Payment|Order $payment
      */
-    private function recordPaymentNotApplied(WC_Order $order, $payment): void
+    private function recordPaymentNotApplied(WC_Order $order, $payment, string $reason): void
     {
         $stored = $this->processRecords->read($order);
-        $record = $stored->withOpen(WebhookGuards::PAID_ELSEWHERE, (string) $payment->id);
+        $record = $stored->withOpen($reason, (string) $payment->id);
         if ($record->open() === $stored->open()) {
             return;
         }
@@ -500,7 +517,7 @@ class MollieOrderService
         $order->add_order_note(strtr(
             /* translators: {payment} payment id, {amount} {currency} its amount, {reason} reason code. */
             __('Mollie payment {payment} ({amount} {currency}) was not applied to this order ({reason}). Check it in your Mollie dashboard and refund it or handle it by hand.', 'mollie-payments-for-woocommerce'),
-            ['{payment}' => (string) $payment->id, '{amount}' => $amount, '{currency}' => $currency, '{reason}' => WebhookGuards::PAID_ELSEWHERE]
+            ['{payment}' => (string) $payment->id, '{amount}' => $amount, '{currency}' => $currency, '{reason}' => $reason]
         ));
         $this->eventLog->warning('payment.not_applied', [
             'order' => $order->get_id(),
@@ -508,7 +525,21 @@ class MollieOrderService
             'status' => (string) $payment->status,
             'amount' => $amount,
             'currency' => $currency,
+            'reason' => $reason,
         ]);
+    }
+
+    /**
+     * Whether Mollie's amount is the order total in the order currency; unreadable on either side is no.
+     *
+     * @param Payment|Order $payment
+     */
+    private function paysOrderTotal($payment, WC_Order $order): bool
+    {
+        $paid = $this->mollieAmount($payment->amount ?? null);
+        $total = $this->wooCommerceAmount($order);
+
+        return $paid !== null && $total !== null && $total->isSameAs($paid);
     }
 
     /**

@@ -11,6 +11,7 @@ use Mollie\WooCommerce\Payment\OrderLock;
 use Mollie\WooCommerce\Payment\OrderLockTimeout;
 use Mollie\WooCommerce\Payment\PaymentFactory;
 use Mollie\WooCommerce\Payment\ProcessRecordStore;
+use Mollie\WooCommerce\Payment\Rules\PaymentOfOrder;
 use Mollie\WooCommerce\SDK\IdempotencyKey;
 use Mollie\WooCommerce\SDK\MollieApi;
 use Mollie\WooCommerce\SDK\MollieCallFailed;
@@ -64,7 +65,7 @@ final class ChargeRenewal
                 'result' => $result,
                 'ms' => (int) round((microtime(true) - $started) * 1000),
             ]);
-            $this->log->flush(in_array($result, [self::FAILED, RenewalChargeOutcome::UNKNOWN, RenewalChargeOutcome::NOT_RECORDED], true));
+            $this->log->flush(in_array($result, [self::FAILED, RenewalChargeOutcome::UNKNOWN, RenewalChargeOutcome::NOT_RECORDED, RenewalChargeOutcome::UNVERIFIED], true));
         }
     }
 
@@ -73,16 +74,7 @@ final class ChargeRenewal
      */
     private function chargeOnce(WC_Order $order, string $customerId, string $methodTitle, callable $requestData): RenewalChargeOutcome
     {
-        $linkedId = (string) $order->get_meta('_mollie_payment_id');
-        $linkedStatus = null;
-        $linkedReadFailed = false;
-        if ($linkedId !== '') {
-            try {
-                $linkedStatus = $this->mollie->payment($linkedId)->status();
-            } catch (MollieCallFailed | InvalidArgumentException) {
-                $linkedReadFailed = true;
-            }
-        }
+        [$linkedStatus, $linkedOwn, $linkedReadFailed] = $this->readLinked($order);
 
         // A record that cannot be read may hold an open attempt, so Mollie is asked before charging.
         $attemptOpen = $this->records->unreadable($order) || $this->records->read($order)->inFlight(self::COMMAND) !== null;
@@ -106,8 +98,9 @@ final class ChargeRenewal
             'rule' => 'RenewalChargeDecision',
             'verdict' => $verdict,
             'inputs' => sprintf(
-                'linked=%s linked_read_failed=%s attempt_open=%s found=%s search_failed=%s',
+                'linked=%s linked_own=%s linked_read_failed=%s attempt_open=%s found=%s search_failed=%s',
                 (string) $linkedStatus,
+                self::yesNo($linkedOwn),
                 self::yesNo($linkedReadFailed),
                 self::yesNo($attemptOpen),
                 (string) $foundStatus,
@@ -116,7 +109,7 @@ final class ChargeRenewal
         ]);
 
         if ($verdict === RenewalChargeDecision::SKIP_UNVERIFIED) {
-            $this->warnUnverified($order, $linkedReadFailed);
+            return $this->failUnverified($order, $methodTitle, $linkedReadFailed);
         }
         if ($verdict === RenewalChargeDecision::ADOPT && $found instanceof Payment) {
             return $this->adopt($order, $found);
@@ -129,14 +122,44 @@ final class ChargeRenewal
     }
 
     /**
-     * Written even with debug off: a renewal that cannot be checked is not charged on any run.
+     * WooCommerce Subscriptions copies the subscription's payment id onto a renewal it retries:
+     * a payment of another order says nothing about this one, so its status is not passed on.
+     *
+     * @return array{0: ?string, 1: bool, 2: bool} Status of the linked payment of this order, whether it is of this order, whether the read failed.
      */
-    private function warnUnverified(WC_Order $order, bool $linkedReadFailed): void
+    private function readLinked(WC_Order $order): array
+    {
+        $linkedId = (string) $order->get_meta('_mollie_payment_id');
+        if ($linkedId === '') {
+            return [null, false, false];
+        }
+        try {
+            $linked = $this->mollie->payment($linkedId);
+        } catch (MollieCallFailed | InvalidArgumentException) {
+            return [null, false, true];
+        }
+        $own = PaymentOfOrder::positionsIn([$linked->orderId()], $order->get_id()) !== [];
+
+        return [$own ? $linked->status() : null, $own, false];
+    }
+
+    /**
+     * A renewal left pending ends the WooCommerce Subscriptions retries, so it fails and the next retry asks Mollie again.
+     * A payment already under way still settles the order through its webhook.
+     */
+    private function failUnverified(WC_Order $order, string $methodTitle, bool $linkedReadFailed): RenewalChargeOutcome
     {
         $this->log->warning('renewal.unverified', [
             'order' => $order->get_id(),
             'reason' => $linkedReadFailed ? 'linked_unreadable' : 'search_unreadable',
         ]);
+        $this->markFailed(
+            $order,
+            $methodTitle,
+            __('Mollie could not be checked for an earlier charge of this renewal, so it was not charged. Mollie is checked again before this renewal is charged.', 'mollie-payments-for-woocommerce')
+        );
+
+        return RenewalChargeOutcome::unverified();
     }
 
     /**

@@ -114,7 +114,8 @@ final class SdkMollieApi implements MollieApi
             expressRef: $this->expressRef($payment->metadata ?? null),
             billingAddress: $this->address($payment->billingAddress ?? null),
             shippingAddress: $this->address($payment->shippingAddress ?? null),
-            wallet: $wallet !== '' ? $wallet : null
+            wallet: $wallet !== '' ? $wallet : null,
+            orderId: $this->orderIdOf($payment)
         );
     }
 

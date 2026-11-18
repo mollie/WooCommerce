@@ -7,6 +7,7 @@ namespace Mollie\WooCommerce\Shared\Values;
 /**
  * expressRef is metadata.express_ref, inherited from the express session.
  * wallet is details.wallet: Mollie reports Apple Pay and Google Pay both as creditcard.
+ * orderId is metadata.order_id, the WooCommerce order the plugin created the payment for; 0 when it names none.
  */
 final class PaymentSnapshot
 {
@@ -19,7 +20,8 @@ final class PaymentSnapshot
         private ?string $expressRef = null,
         private ?MollieAddress $billingAddress = null,
         private ?MollieAddress $shippingAddress = null,
-        private ?string $wallet = null
+        private ?string $wallet = null,
+        private int $orderId = 0
     ) {
     }
 
@@ -66,5 +68,10 @@ final class PaymentSnapshot
     public function wallet(): ?string
     {
         return $this->wallet;
+    }
+
+    public function orderId(): int
+    {
+        return $this->orderId;
     }
 }

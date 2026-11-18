@@ -247,7 +247,7 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
      *   And Mollie does not answer the lookup of that payment
      *   When WooCommerce Subscriptions asks the gateway to pay that renewal order again
      *   Then no second payment is created on the mandate
-     *   And the renewal order keeps its status, its payment and its notes
+     *   And the renewal order has failed, keeps its payment, and has one note saying Mollie could not be checked
      *
      * @test
      * @group REQ-457
@@ -262,17 +262,18 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         do_action($hook, (float) $renewal->get_total(), $renewal);
         $this->assertCount(1, $this->fakeMollie()->requests('POST', 'payments'), 'The first request must have charged.');
         $linked = $this->fresh($renewal);
-        $this->fakeMollie()->failNext('GET', 'payments/' . $linked->get_meta('_mollie_payment_id'), 500);
-        $before = $this->freshState($linked);
-        $notesBefore = $this->notes($linked);
+        $linkedId = (string) $linked->get_meta('_mollie_payment_id');
+        $this->fakeMollie()->failNext('GET', 'payments/' . $linkedId, 500);
 
         // When
         do_action($hook, (float) $linked->get_total(), $linked);
 
         // Then
         $this->assertCount(1, $this->fakeMollie()->requests('POST', 'payments'));
-        $this->assertSame($before, $this->freshState($renewal));
-        $this->assertSame($notesBefore, $this->notes($renewal));
+        $after = $this->fresh($renewal);
+        $this->assertSame('failed', $after->get_status());
+        $this->assertSame($linkedId, (string) $after->get_meta('_mollie_payment_id'));
+        $this->assertCount(1, $this->notesContaining($after, 'could not be checked'));
     }
 
     /**
@@ -345,6 +346,41 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         $this->assertSame($keyOf(1), $created[0]['idempotencyKey']);
         $this->assertSame($keyOf(2), $created[1]['idempotencyKey']);
         $this->assertNotSame($created[0]['idempotencyKey'], $created[1]['idempotencyKey']);
+    }
+
+    /**
+     * Scenario: a renewal retried by WooCommerce Subscriptions is charged again
+     *   Given an automatic card subscription whose renewal payment failed
+     *   When WooCommerce Subscriptions retries the renewal: it sets the renewal order to pending,
+     *     copies the subscription's payment meta onto it and asks the gateway to pay it
+     *   Then one new payment is created on the mandate
+     *
+     * @test
+     * @group REQ-457
+     * @group REQ-454
+     * @covers \Mollie\WooCommerce\Subscription\Flow\ChargeRenewal::run
+     */
+    public function it_charges_a_renewal_again_when_woocommerce_subscriptions_retries_it(): void
+    {
+        // Given
+        $this->addTestFilter('woocommerce_subscription_is_manual', '__return_false');
+        [$subscription, $renewal] = $this->activeSubscriptionDueForRenewal('creditcard', ['creditcard' => 'valid']);
+        $hook = 'woocommerce_scheduled_subscription_payment_mollie_wc_gateway_creditcard';
+        do_action($hook, (float) $renewal->get_total(), $renewal);
+        $paymentId = (string) $this->fresh($renewal)->get_meta('_mollie_payment_id');
+        $this->fakeMollie()->setPaymentStatus($paymentId, 'failed');
+        $this->assertSame(200, $this->deliverWebhook($paymentId));
+
+        // When
+        $retried = $this->fresh($renewal);
+        $retried->set_status('pending');
+        wcs_copy_payment_method_to_order(wcs_get_subscription($subscription->get_id()), $retried);
+        $retried->save();
+        $this->assertNotSame($paymentId, (string) $this->fresh($renewal)->get_meta('_mollie_payment_id'), 'The retry must link a payment of another order.');
+        do_action($hook, (float) $retried->get_total(), $this->fresh($renewal));
+
+        // Then
+        $this->assertCount(2, $this->fakeMollie()->requests('POST', 'payments'));
     }
 
     /**
@@ -781,7 +817,8 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
      *   Given a card renewal whose charge Mollie accepted but whose answer was lost
      *   And more newer payments of that customer than the shop reads from Mollie
      *   When the renewal order is retried
-     *   Then no payment is created, and the renewal order keeps its status, its payment and its notes
+     *   Then no payment is created
+     *   And the renewal order has failed, with one note saying Mollie could not be checked
      *
      * @test
      * @group REQ-457
@@ -796,16 +833,15 @@ class SubscriptionPaymentsTest extends ExpressFlowTestCase
         $this->chargeLosingTheAnswer($hook, $renewal);
         $this->fakeMollie()->seedPayments(1000, ['amount' => ['currency' => 'EUR', 'value' => '10.00'], 'customerId' => $customer['id']]);
         $this->backToPending($renewal);
-        $before = $this->freshState($renewal);
-        $notesBefore = $this->notes($renewal);
 
         // When
         do_action($hook, (float) $renewal->get_total(), $this->fresh($renewal));
 
         // Then
         $this->assertCount(1, $this->renewalPaymentsAtMollie($renewal));
-        $this->assertSame($before, $this->freshState($renewal));
-        $this->assertSame($notesBefore, $this->notes($renewal));
+        $after = $this->fresh($renewal);
+        $this->assertSame('failed', $after->get_status());
+        $this->assertCount(1, $this->notesContaining($after, 'could not be checked'));
     }
 
     /**

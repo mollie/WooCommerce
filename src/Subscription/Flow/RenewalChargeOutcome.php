@@ -7,7 +7,7 @@ namespace Mollie\WooCommerce\Subscription\Flow;
 use Mollie\Api\Resources\Payment;
 
 /**
- * How ChargeRenewal ended. A refused or unknown charge has already left the order failed, with its note.
+ * How ChargeRenewal ended. A refused, unknown or unverified charge has already left the order failed, with its note.
  */
 final class RenewalChargeOutcome
 {
@@ -18,6 +18,7 @@ final class RenewalChargeOutcome
     public const UNKNOWN = 'unknown';
     public const BUSY = 'busy';
     public const NOT_RECORDED = 'not_recorded';
+    public const UNVERIFIED = 'unverified';
 
     private function __construct(
         private string $kind,
@@ -48,6 +49,14 @@ final class RenewalChargeOutcome
     public static function unknown(): self
     {
         return new self(self::UNKNOWN);
+    }
+
+    /**
+     * Mollie could not be checked, so nothing was charged; the order failed, so WooCommerce Subscriptions retries it.
+     */
+    public static function unverified(): self
+    {
+        return new self(self::UNVERIFIED);
     }
 
     public static function busy(): self

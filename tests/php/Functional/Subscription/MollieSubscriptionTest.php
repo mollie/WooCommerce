@@ -8,14 +8,24 @@ use Mollie\Api\Resources\Customer;
 use Mollie\Api\Resources\Mandate;
 use Mollie\Api\Resources\MandateCollection;
 use Mollie\Api\Resources\Payment;
+use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Payment\MollieObject;
+use Mollie\WooCommerce\Payment\OrderLock;
+use Mollie\WooCommerce\Payment\ProcessRecordStore;
+use Mollie\WooCommerce\SDK\MollieApi;
+use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Mollie\WooCommerce\Payment\Webhooks\WebhookSecret;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler;
 use Mollie\WooCommerceTests\Functional\HelperMocks;
 use Mollie\WooCommerceTests\TestCase;
 
+use Mockery;
+use Psr\Log\NullLogger;
+use wpdb;
+
 use function Brain\Monkey\Functions\expect;
+use function Brain\Monkey\Functions\when;
 
 
 /**
@@ -104,6 +114,16 @@ class MollieSubscriptionTest extends TestCase
         );
         $paymentFactory = $this->helperMocks->paymentFactory($apiClientMock);
         $pluginId = $this->helperMocks->pluginId();
+        // No user locks on this fake database: the lock runs the work unlocked, after a fresh read.
+        $db = Mockery::mock(wpdb::class);
+        $db->shouldReceive('prepare')->andReturn('SELECT GET_LOCK');
+        $db->shouldReceive('get_var')->andReturn(null);
+        when('clean_post_cache')->justReturn();
+        when('wp_cache_delete')->justReturn(true);
+        $mollie = $this->createMock(MollieApi::class);
+        $mollie->method('createRecurringPayment')->willReturn($paymentResponse);
+        $log = new EventLog(new NullLogger());
+        $chargeRenewal = new ChargeRenewal(new OrderLock($db, $log), $mollie, new ProcessRecordStore(), $paymentFactory, $log);
         $apiHelper = $this->helperMocks->apiHelper($apiClientMock);
         return $this->buildTesteeMock(
             MollieSubscriptionGatewayHandler::class,
@@ -120,7 +140,8 @@ class MollieSubscriptionTest extends TestCase
                 $paymentFactory,
                 $pluginId,
                 $apiHelper,
-                new WebhookSecret()
+                new WebhookSecret(),
+                $chargeRenewal
             ],
             [
                 'init_form_fields',
@@ -162,12 +183,20 @@ class MollieSubscriptionTest extends TestCase
                 'get_order_number' => 1,
                 'get_payment_method' => 'mollie_wc_gateway_ideal',
                 'get_currency' => 'EUR',
-                'get_meta' => $meta,
                 'get_parent' => $parentOrder,
                 'update_status'=> $status,
                 'set_transaction_id'=> true,
             ]
         );
+        // The order remembers the meta written on it: the renewal flow reads its charge attempt back before it charges.
+        $stored = [];
+        $item->method('update_meta_data')->willReturnCallback(static function ($key, $value) use (&$stored): void {
+            $stored[$key] = $value;
+        });
+        $item->method('get_meta')->willReturnCallback(static function ($key = '') use (&$stored, $meta) {
+            // Like a real order, no process record is stored until one is written.
+            return $stored[$key] ?? ($key === ProcessRecordStore::META_KEY ? '' : $meta);
+        });
 
         return $item;
     }

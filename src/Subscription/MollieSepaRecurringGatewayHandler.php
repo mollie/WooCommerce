@@ -20,6 +20,7 @@ use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
+use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Psr\Log\LoggerInterface as Logger;
 
 class MollieSepaRecurringGatewayHandler extends MollieSubscriptionGatewayHandler
@@ -46,7 +47,8 @@ class MollieSepaRecurringGatewayHandler extends MollieSubscriptionGatewayHandler
         PaymentFactory $paymentFactory,
         string $pluginId,
         Api $apiHelper,
-        WebhookSecret $webhookSecret
+        WebhookSecret $webhookSecret,
+        ChargeRenewal $chargeRenewal
     ) {
 
         parent::__construct(
@@ -62,7 +64,8 @@ class MollieSepaRecurringGatewayHandler extends MollieSubscriptionGatewayHandler
             $paymentFactory,
             $pluginId,
             $apiHelper,
-            $webhookSecret
+            $webhookSecret,
+            $chargeRenewal
         );
         $directDebitSettings = get_option('mollie_wc_gateway_directdebit_settings');
         if (isset($directDebitSettings['enabled']) && $directDebitSettings['enabled'] === 'yes') {

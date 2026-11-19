@@ -14,6 +14,7 @@ use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
+use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Mollie\WooCommerce\Subscription\MollieSepaRecurringGatewayHandler;
 use Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler;
 use Psr\Container\ContainerInterface;
@@ -75,7 +76,8 @@ class DeprecatedGatewayBuilder
                     $paymentFactory,
                     $pluginId,
                     $apiHelper,
-                    $webhookSecret
+                    $webhookSecret,
+                    $this->chargeRenewal($container)
                 );
             } elseif ($paymentMethod->getProperty('Subscription')) {
                 $gateways[$key] = new MollieSubscriptionGatewayHandler(
@@ -91,7 +93,8 @@ class DeprecatedGatewayBuilder
                     $paymentFactory,
                     $pluginId,
                     $apiHelper,
-                    $webhookSecret
+                    $webhookSecret,
+                    $this->chargeRenewal($container)
                 );
             } else {
                 $gateways[$key] = new MolliePaymentGatewayHandler(
@@ -109,5 +112,16 @@ class DeprecatedGatewayBuilder
             }
         }
         return $gateways;
+    }
+
+    /**
+     * Resolved only for a gateway that charges renewals; the container returns one shared instance.
+     */
+    private function chargeRenewal(ContainerInterface $container): ChargeRenewal
+    {
+        $chargeRenewal = $container->get(ChargeRenewal::class);
+        assert($chargeRenewal instanceof ChargeRenewal);
+
+        return $chargeRenewal;
     }
 }

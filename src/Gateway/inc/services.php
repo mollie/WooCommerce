@@ -181,7 +181,11 @@ return static function (): array {
             $paymentCheckoutRedirectService = $container->get(PaymentCheckoutRedirectService::class);
             assert($paymentCheckoutRedirectService instanceof PaymentCheckoutRedirectService);
             $deprecatedGatewayInstances = $container->get('__deprecated.gateway_helpers');
-            return new PaymentProcessor($notice, $logger, $paymentFactory, $data, $api, $settings, $pluginId, $paymentCheckoutRedirectService, $deprecatedGatewayInstances);
+            $mollieOrderService = $container->get(MollieOrderService::class);
+            assert($mollieOrderService instanceof MollieOrderService);
+            $eventLog = $container->get(EventLog::class);
+            assert($eventLog instanceof EventLog);
+            return new PaymentProcessor($notice, $logger, $paymentFactory, $data, $api, $settings, $pluginId, $paymentCheckoutRedirectService, $deprecatedGatewayInstances, $mollieOrderService, $eventLog);
         },
         OrderInstructionsManager::class => static function (): OrderInstructionsManager {
             return new OrderInstructionsManager();

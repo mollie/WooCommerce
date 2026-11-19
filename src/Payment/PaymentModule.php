@@ -318,6 +318,7 @@ class PaymentModule implements ServiceModule, ExecutableModule
             return;
         }
 
+        $order = $this->settlePaidReturn($order);
         $redirect_url = $mollieGatewayHelper->getReturnRedirectUrlForOrder($order);
 
         // Add utm_nooverride query string
@@ -327,6 +328,47 @@ class PaymentModule implements ServiceModule, ExecutableModule
 
         wp_safe_redirect($redirect_url);
         die;
+    }
+
+    /**
+     * A failed order whose retry Mollie paid is settled on return, before the thank-you page says it was declined.
+     */
+    public function settlePaidReturn(WC_Order $order): WC_Order
+    {
+        if (!$order->has_status('failed')) {
+            return $order;
+        }
+        $mollieOrderService = $this->container->get(MollieOrderService::class);
+        try {
+            $mollieOrderService->doPaymentForOrder($order, '', true);
+        } catch (OrderLockTimeout) {
+            // Locked by another request: the lock logged it, the order is shown as it is.
+            return $order;
+        } catch (MollieCallFailed $failure) {
+            $this->logSettleFailed($order, $failure->kind());
+            return $order;
+        } catch (\Throwable $unexpected) {
+            $this->logSettleFailed($order, (new \ReflectionClass($unexpected))->getShortName());
+            return $order;
+        }
+        $fresh = wc_get_order($order->get_id());
+
+        return $fresh instanceof WC_Order ? $fresh : $order;
+    }
+
+    /**
+     * Event `return.settle_failed`: only the kind, never the exception text, which can carry Mollie's own words.
+     */
+    private function logSettleFailed(WC_Order $order, string $kind): void
+    {
+        try {
+            $this->container->get(EventLog::class)->warning(
+                'return.settle_failed',
+                ['order' => $order->get_id(), 'kind' => $kind]
+            );
+        } catch (\Throwable) {
+            // The redirect matters more than the log line.
+        }
     }
 
     /**

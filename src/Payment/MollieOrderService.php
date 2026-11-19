@@ -21,6 +21,7 @@ use Mollie\WooCommerce\Shared\Values\Money;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\WooCommerceAmount;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\Log\EventLog;
+use Mollie\WooCommerce\Payment\Rules\PaidReturn;
 use Mollie\WooCommerce\Payment\Rules\PendingPaymentHold;
 use Mollie\WooCommerce\Payment\Rules\UnlinkedPaymentMatch;
 use Mollie\WooCommerce\Payment\Rules\WebhookGuards;
@@ -289,17 +290,18 @@ class MollieOrderService
      * Processes the payment for a given WooCommerce order.
      *
      * @param \WC_Order $order The order object for which the payment is being processed.
+     * @param bool $onReturn asked by the shopper's return: only what PaidReturn settles changes the order
      * @return bool Returns true if the payment was successfully processed, false otherwise.
      * @throws OrderLockTimeout
      * @throws MollieCallFailed Mollie could not be asked for the status (any error but 404); nothing was written.
      */
-    public function doPaymentForOrder(\WC_Order $order, $payment_object_id = ''): bool
+    public function doPaymentForOrder(\WC_Order $order, $payment_object_id = '', bool $onReturn = false): bool
     {
         $gateway = wc_get_payment_gateway_by_order($order);
         $isMollieGateway = $gateway && mollieWooCommerceIsMollieGateway($gateway->id);
         // Before the fetch: a foreign order costs no Mollie call.
         if (WebhookGuards::decide($isMollieGateway, false, false, '', false) === WebhookGuards::NOT_OURS) {
-            $this->logWebhookGuards($order, WebhookGuards::NOT_OURS, 'mollie=0');
+            $this->logRuleDecided($order, WebhookGuards::NOT_OURS, 'mollie=0');
             return false;
         }
         $this->setGateway($gateway);
@@ -341,7 +343,7 @@ class MollieOrderService
 
         return $this->orderLock->withFreshOrder(
             $order->get_id(),
-            function (WC_Order $order) use ($payment, $payment_object, $method_name, $payment_method_title, $logMethod): bool {
+            function (WC_Order $order) use ($payment, $payment_object, $method_name, $payment_method_title, $logMethod, $onReturn): bool {
                 $tracksThisPayment = MolliePaymentAttempt::isCurrentAttempt($order, (string) $payment->id);
                 // Mollie's metadata.order_id, written by the plugin at creation: the caller cannot set it.
                 $createdForOrder = MolliePaymentAttempt::wasCreatedForOrder($order, $payment);
@@ -353,12 +355,25 @@ class MollieOrderService
                         $logMethod . ": webhook for superseded payment {$payment->id} (status {$payment->status}) ignored — "
                         . "order {$order->get_id()} is linked to a different attempt."
                     );
-                    $this->logWebhookGuards($order, WebhookGuards::SUPERSEDED, sprintf(
+                    $this->logRuleDecided($order, WebhookGuards::SUPERSEDED, sprintf(
                         'mollie=1 tracks=0 created=%d status=%s',
                         (int) $createdForOrder,
                         $status
                     ));
                     return true;
+                }
+
+                if ($onReturn) {
+                    $settles = PaidReturn::settlesOnReturn($order->get_status(), $status);
+                    $this->logRuleDecided(
+                        $order,
+                        $settles ? 'settle' : 'wait',
+                        sprintf('order_status=%s status=%s', $order->get_status(), $status),
+                        'PaidReturn'
+                    );
+                    if (!$settles) {
+                        return true;
+                    }
                 }
 
                 $needsPayment = $this->orderNeedsPayment($order);
@@ -375,7 +390,7 @@ class MollieOrderService
                     $paysOrderTotal,
                     $isSubscriptionObject
                 );
-                $this->logWebhookGuards($order, $verdict, sprintf(
+                $this->logRuleDecided($order, $verdict, sprintf(
                     'mollie=1 tracks=%d created=%d status=%s needsPayment=%d paysTotal=%d subscription=%d',
                     (int) $tracksThisPayment,
                     (int) $createdForOrder,
@@ -577,11 +592,11 @@ class MollieOrderService
         }
     }
 
-    private function logWebhookGuards(WC_Order $order, string $verdict, string $inputs): void
+    private function logRuleDecided(WC_Order $order, string $verdict, string $inputs, string $rule = 'WebhookGuards'): void
     {
         $this->eventLog->info('rule.decided', [
             'order' => $order->get_id(),
-            'rule' => 'WebhookGuards',
+            'rule' => $rule,
             'verdict' => $verdict,
             'inputs' => $inputs,
         ]);

@@ -87,14 +87,22 @@ let mockCart = mockCartStore();
 const mockPaymentStore = {
 	__internalUpdateAvailablePaymentMethods: jest.fn(),
 };
+/** Blocks' cart store: asked to fetch the cart again. */
+const mockCartDispatch = {
+	invalidateResolutionForStore: jest.fn(),
+};
 
 jest.mock(
 	'@wordpress/data',
 	() => ( {
 		useSelect: ( mapSelect ) => mapSelect( () => mockCart ),
 		select: () => mockCart,
-		dispatch: ( store ) =>
-			store === 'wc/store/payment' ? mockPaymentStore : {},
+		dispatch: ( store ) => {
+			if ( store === 'wc/store/payment' ) {
+				return mockPaymentStore;
+			}
+			return store === 'wc/store/cart' ? mockCartDispatch : {};
+		},
 	} ),
 	{ virtual: true }
 );
@@ -640,5 +648,46 @@ describe( 'a submit', () => {
 				( [ , route ] ) => route === SESSION_ROUTE
 			)
 		).toHaveLength( 2 );
+	} );
+
+	/**
+	 * Scenario: the cart changed after express checkout was started
+	 *   Given a checkout whose cart was changed in another tab
+	 *   When the order route refuses with cart_changed or session_replaced
+	 *   Then the cart Blocks shows is fetched again
+	 *   And the store's message still shows
+	 *
+	 * @param {string} code The refusal code the order route answers with.
+	 */
+	const theCartBlocksShowsIsFetchedAgainWhenTheOrderRouteRefusesWith = async (
+		code
+	) => {
+		mockCartDispatch.invalidateResolutionForStore.mockClear();
+		theStoreAnswersTheOrderWith( {
+			ok: false,
+			code,
+			message: 'Your order changed after express checkout was started.',
+		} );
+
+		await theShopperApprovesInTheWallet();
+
+		expect(
+			mockCartDispatch.invalidateResolutionForStore
+		).toHaveBeenCalledTimes( 1 );
+		expect( notice() ).toBe(
+			'Your order changed after express checkout was started.'
+		);
+	};
+
+	it( '@REQ-B6 refreshes the cart Blocks shows when the cart changed', async () => {
+		await theCartBlocksShowsIsFetchedAgainWhenTheOrderRouteRefusesWith(
+			'cart_changed'
+		);
+	} );
+
+	it( '@REQ-B6 refreshes the cart Blocks shows when another tab replaced the session', async () => {
+		await theCartBlocksShowsIsFetchedAgainWhenTheOrderRouteRefusesWith(
+			'session_replaced'
+		);
 	} );
 } );

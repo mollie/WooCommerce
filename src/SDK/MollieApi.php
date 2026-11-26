@@ -24,4 +24,11 @@ interface MollieApi
      * @throws MollieCallFailed
      */
     public function payment(string $paymentId): PaymentSnapshot;
+
+    /**
+     * Sets the description of an existing payment (PATCH /v2/payments/{id}). Mollie sends no webhook for it.
+     *
+     * @throws MollieCallFailed
+     */
+    public function updatePaymentDescription(string $paymentId, string $description): void;
 }

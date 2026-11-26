@@ -21,6 +21,7 @@ use Mollie\WooCommerce\Payment\OrderLock;
 use Mollie\WooCommerce\Payment\ProcessRecordStore;
 use Mollie\WooCommerce\Shared\Clock;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderWriter;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressPaymentDescription;
 use Mollie\WooCommerce\Payment\Webhooks\WebhookSecret;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\ExpressComponent\Flow\ExpireAbandonedExpressOrders;
@@ -169,7 +170,8 @@ return static function (): array {
                 $container->get('express.config')['wallets'],
                 static function (): array {
                     return array_keys(WC()->payment_gateways()->payment_gateways());
-                }
+                },
+                new ExpressPaymentDescription($container->get(ProcessRecordStore::class))
             );
         },
         ExpressBlocksData::class => static function (): ExpressBlocksData {

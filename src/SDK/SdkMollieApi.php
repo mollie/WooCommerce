@@ -112,6 +112,26 @@ final class SdkMollieApi implements MollieApi
         );
     }
 
+    public function updatePaymentDescription(string $paymentId, string $description): void
+    {
+        if (preg_match('/^tr_.+$/D', $paymentId) !== 1) {
+            throw new InvalidArgumentException('Not a Mollie payment id.');
+        }
+
+        $client = $this->client();
+        $path = 'payments/' . rawurlencode($paymentId);
+
+        try {
+            $body = json_encode(['description' => $description], JSON_THROW_ON_ERROR);
+            $this->sendLogged('PATCH', $path, '', static function () use ($client, $path, $body) {
+                return $client->performHttpCall('PATCH', $path, $body);
+            });
+        } catch (ApiException $exception) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
+            throw MollieCallFailed::fromThrowable($exception);
+        }
+    }
+
     /**
      * @template T
      * @param callable(): T $request

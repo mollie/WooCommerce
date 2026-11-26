@@ -1190,6 +1190,123 @@ class ExpressWebhookResolutionTest extends ExpressFlowTestCase
     }
 
     /**
+     * Scenario: the first webhook gives the express payment the description the merchant configured
+     *   Given the setting 'Payment description' is {storeName}
+     *   And an express order paid in the wallet, and a regular checkout payment the order already tracks
+     *   When Mollie calls the webhook for each of them
+     *   Then Mollie gets one PATCH on the express payment, with the shop's site title in its description
+     *   And the regular checkout payment gets no PATCH
+     *
+     * @test
+     * @group REQ-new:express-payment-description
+     * @group REQ-D1
+     */
+    public function it_patches_the_payment_description_from_the_setting_at_the_first_webhook(): void
+    {
+        $this->setOptionForTest('mollie-payments-for-woocommerce_api_payment_description', '{storeName}');
+        [, , $sessionId] = $this->expressOrder();
+        $payment = $this->fakeMollie()->completeSession($sessionId, ['status' => 'paid', 'method' => 'paypal']);
+
+        $this->assertSame(200, $this->deliverWebhook($payment['id']));
+
+        $patches = $this->descriptionPatches($payment['id']);
+        $this->assertCount(1, $patches, 'The express payment must get one description update.');
+        $this->assertStringContainsString(get_bloginfo('name'), (string) $patches[0]['body']['description']);
+        $this->assertNotSame('Express checkout', $patches[0]['body']['description']);
+
+        $control = $this->pendingOrder(self::PAYPAL_GATEWAY);
+        $controlPayment = $this->paymentFor($control, ['status' => 'paid', 'method' => 'paypal']);
+        $this->knows($control, $controlPayment['id']);
+        $this->assertSame(200, $this->deliverWebhook($controlPayment['id']));
+        $this->assertSame([], $this->descriptionPatches($controlPayment['id']), 'A payment the plugin created must keep its description.');
+    }
+
+    /**
+     * Scenario: the description is built from the billing names the first webhook wrote
+     *   Given the setting 'Payment description' is "{customer.firstname} {customer.lastname}"
+     *   And an express order with no billing details, and a paid payment carrying the wallet's billing address
+     *   When Mollie calls the webhook
+     *   Then the PATCH description holds the wallet's first and last name
+     *
+     * @test
+     * @group REQ-new:express-payment-description
+     * @group REQ-D5
+     */
+    public function it_builds_the_description_from_the_billing_names_the_first_webhook_wrote(): void
+    {
+        $this->setOptionForTest('mollie-payments-for-woocommerce_api_payment_description', '{customer.firstname} {customer.lastname}');
+        [$order, , $sessionId] = $this->expressOrder([]);
+        $this->assertSame('', $order->get_billing_first_name());
+        $payment = $this->fakeMollie()->completeSession($sessionId, [
+            'status' => 'paid',
+            'method' => 'paypal',
+            'billingAddress' => CanaryData::mollieAddress(),
+        ]);
+
+        $this->assertSame(200, $this->deliverWebhook($payment['id']));
+
+        $patches = $this->descriptionPatches($payment['id']);
+        $this->assertCount(1, $patches);
+        $this->assertSame(
+            CanaryData::GIVEN_NAME . ' ' . CanaryData::FAMILY_NAME,
+            $patches[0]['body']['description']
+        );
+    }
+
+    /**
+     * Scenario: a failed description update changes nothing else
+     *   Given the setting 'Payment description' is {storeName}
+     *   And Mollie fails the PATCH of the payment with an outage or a rejection
+     *   When Mollie calls the webhook
+     *   Then the order is paid and the webhook is answered 200, as when the update works
+     *   And a warning is logged for the payment, and nothing about the update is recorded in the process record
+     *
+     * @test
+     * @dataProvider failedUpdates
+     * @group REQ-new:express-payment-description
+     * @group REQ-D1
+     */
+    public function it_processes_the_order_as_before_when_the_description_patch_fails(int $mollieStatus): void
+    {
+        $this->setOptionForTest('mollie-payments-for-woocommerce_api_payment_description', '{storeName}');
+        [$worked, , $workedSession] = $this->expressOrder();
+        $workedPayment = $this->fakeMollie()->completeSession($workedSession, ['status' => 'paid', 'method' => 'paypal']);
+        $this->assertSame(200, $this->deliverWebhook($workedPayment['id']));
+        $recordedWhenItWorks = $this->processedOf($worked);
+
+        [$order, , $sessionId] = $this->expressOrder();
+        $payment = $this->fakeMollie()->completeSession($sessionId, ['status' => 'paid', 'method' => 'paypal']);
+        $this->fakeMollie()->failNext('PATCH', 'payments/' . $payment['id'], $mollieStatus);
+        $warningsBefore = count($this->logger()->records('warning'));
+
+        $status = $this->deliverWebhook($payment['id']);
+
+        $this->assertSame(200, $status);
+        $this->assertTrue($this->fresh($order)->is_paid(), 'A failed description update must not stop the order from being paid.');
+        $this->assertCount(1, $this->descriptionPatches($payment['id'], true), 'The update must have been tried.');
+        $warnings = array_slice($this->logger()->records('warning'), $warningsBefore);
+        $this->assertNotEmpty(array_filter($warnings, static function (array $record) use ($payment): bool {
+            return ($record['context']['mollie_id'] ?? null) === $payment['id'];
+        }), 'A failed description update must be logged as a warning for the payment.');
+        $this->assertLessThan(
+            count($recordedWhenItWorks),
+            count($this->processedOf($order)),
+            'A failed description update must not be recorded as done.'
+        );
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public function failedUpdates(): array
+    {
+        return [
+            'Mollie outage' => [500],
+            'Mollie rejects the update' => [422],
+        ];
+    }
+
+    /**
      * Scenario: the shipping option chosen in the wallet becomes the order's shipping line, once
      *   Given an express order of a cart that ships, created with no shipping line, for a guest or a customer
      *   And a paid payment whose shipping_fee line names the 'express' rate, at the amount raised by it
@@ -1663,7 +1780,7 @@ class ExpressWebhookResolutionTest extends ExpressFlowTestCase
      *   When Mollie calls the webhook, which waits for the lock and then resolves the payment
      *   And a second resolution of the same payment runs the same rails afterwards, as a return would
      *   Then the webhook waited and was answered 200
-     *   And the order has one _mollie_payment_id, was written once per stage, and the payment was completed once
+     *   And the order has one _mollie_payment_id, was written once per stage (first sight, the description record, completion), and the payment was completed once
      *   And the second resolution added no note
      *
      * @test
@@ -1689,7 +1806,7 @@ class ExpressWebhookResolutionTest extends ExpressFlowTestCase
         $this->assertSame(200, $status);
         $after = $this->fresh($order);
         $this->assertCount(1, $after->get_meta('_mollie_payment_id', false));
-        $this->assertCount(2, $this->orderWrittenFor($order));
+        $this->assertCount(3, $this->orderWrittenFor($order));
         $this->assertSame(1, $this->paymentCompletions);
         $this->assertSame($notesAfterWebhook, $this->notes($order));
         $this->assertTrue($after->is_paid());
@@ -2092,6 +2209,31 @@ class ExpressWebhookResolutionTest extends ExpressFlowTestCase
         return array_values(array_filter($this->notes($order), static function (string $note) use ($needle): bool {
             return stripos($note, $needle) !== false;
         }));
+    }
+
+    /**
+     * The PATCH calls Mollie got for a payment that changed its description.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function descriptionPatches(string $paymentId, bool $includeFailed = false): array
+    {
+        return array_values(array_filter(
+            $this->fakeMollie()->requests('PATCH', 'payments/' . $paymentId),
+            static function (array $request) use ($paymentId, $includeFailed): bool {
+                return $request['path'] === 'payments/' . $paymentId
+                    && isset($request['body']['description'])
+                    && ($includeFailed || (int) ($request['status'] ?? 200) < 400);
+            }
+        ));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function processedOf(WC_Order $order): array
+    {
+        return $this->boot()->get(ProcessRecordStore::class)->read($this->fresh($order))->toArray()['processed'];
     }
 
     private function paymentFetches(string $paymentId): int

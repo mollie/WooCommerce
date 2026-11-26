@@ -18,6 +18,7 @@ use Mollie\WooCommerce\Payment\Webhooks\WebhookSecret;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderWriter;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressPaymentDescription;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerceTests\TestCase;
 use Psr\Container\ContainerInterface;
@@ -90,7 +91,8 @@ class MollieOrderServiceWebhookAuthTest extends TestCase
             [],
             static function (): array {
                 return [];
-            }
+            },
+            new ExpressPaymentDescription(new ProcessRecordStore())
         );
     }
 

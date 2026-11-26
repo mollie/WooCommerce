@@ -196,7 +196,8 @@ class ApplePayDataObjectTest extends TestCase
         $_POST = [
             'woocommerce-process-checkout-nonce' => $postDummyData->nonce,
             'shippingContact' => $contact,
-            'billingContact' => ['countryCode' => 'IE'] + $contact,        ];
+            'billingContact' => ['countryCode' => 'IE'] + $contact,
+        ];
         expect('wp_verify_nonce')->andReturn(true);
         $dataObject = new ApplePayDataObjectHttp($logger);
 

@@ -175,11 +175,112 @@ class ApplePayContactKeptOnOrderTest extends ExpressFlowTestCase
         $this->assertNotSame([], $originalCart);
 
         // When
-        $this->postFromTheProductPage($container, $handler, $this->appleContact([], ['emailAddress']));
+        $answer = $this->postFromTheProductPage(
+            $container,
+            $handler,
+            $this->appleContact([], ['emailAddress']),
+            (string) $originalCart[0][0]
+        );
 
         // Then
         $this->assertSame([], array_values(array_diff($this->allOrderIds(), $before)), 'No order may be created.');
+        $this->assertFalse($answer['success'] ?? null, 'Answer: ' . wp_json_encode($answer));
         $this->assertSame($originalCart, $this->cartLines());
+    }
+
+    /**
+     * @scenario The posted shipping address survives the fields Apple leaves out
+     * Given a guest with a virtual product in the cart and a posted shipping postcode
+     * And Apple's contacts have no postal code
+     * When the cart handler creates the order
+     * Then the checkout's shipping postcode is still the posted one
+     *
+     * @test
+     * @group REQ-244
+     */
+    public function it_keeps_the_posted_shipping_postcode_when_the_apple_contact_has_no_postal_code(): void
+    {
+        // Given
+        $container = $this->bootExpress();
+        $this->actAsGuest();
+        $this->cartWith(['simple']);
+        $this->makeCartVirtual();
+        $handler = $this->handler($container);
+
+        // When
+        $this->postFromTheCart($container, $handler);
+        $data = apply_filters('woocommerce_checkout_posted_data', ['shipping_postcode' => 'D01 F5P2']);
+
+        // Then
+        $this->assertSame('D01 F5P2', $data['shipping_postcode']);
+        $this->assertSame('Dublin', $data['shipping_city']);
+    }
+
+    /**
+     * @scenario The posted phone survives when only Apple's billing contact has one
+     * Given a guest with a virtual product in the cart and a posted billing phone
+     * And Apple's billing contact has a phone number but the shipping contact has none
+     * When the cart handler creates the order
+     * Then the order's billing phone is the one in the posted form
+     *
+     * @test
+     * @group REQ-240
+     */
+    public function it_keeps_the_posted_billing_phone_when_only_the_apple_billing_contact_has_a_phone(): void
+    {
+        // Given
+        $container = $this->bootExpress();
+        $this->actAsGuest();
+        $this->cartWith(['simple']);
+        $this->makeCartVirtual();
+        $handler = $this->handler($container);
+        $before = $this->allOrderIds();
+        $this->postForm($container, 'mollie_apple_pay_create_order_cart', $this->appleContact(['postalCode' => 'D01 F5P2'], ['phoneNumber']));
+        $_POST['billingContact'] = $this->appleContact(['postalCode' => 'D01 F5P2', 'phoneNumber' => '0899999999']);
+        $_REQUEST = array_merge($_REQUEST, $_POST);
+
+        // When
+        $answer = $this->answerOf(static function () use ($handler): void {
+            $handler->createWcOrderFromCart();
+        });
+
+        // Then
+        $created = array_values(array_diff($this->allOrderIds(), $before));
+        $this->assertCount(1, $created, 'The checkout must create one order. Answer: ' . wp_json_encode($answer));
+        $this->assertSame('0612345678', wc_get_order($created[0])->get_billing_phone());
+    }
+
+    /**
+     * @scenario An order request with a missing required field is refused before it exists
+     * Given a guest with a virtual product in the cart
+     * And the request has no billing contact
+     * When the cart handler runs
+     * Then no order is created
+     * And the answer is a failure
+     *
+     * @test
+     * @group REQ-241
+     */
+    public function it_refuses_the_order_when_a_required_field_is_missing(): void
+    {
+        // Given
+        $container = $this->bootExpress();
+        $this->actAsGuest();
+        $this->cartWith(['simple']);
+        $this->makeCartVirtual();
+        $handler = $this->handler($container);
+        $before = $this->allOrderIds();
+        $this->postForm($container, 'mollie_apple_pay_create_order_cart', $this->appleContact());
+        unset($_POST['billingContact'], $_REQUEST['billingContact']);
+
+        // When
+        $answer = $this->answerOf(static function () use ($handler): void {
+            $handler->createWcOrderFromCart();
+        });
+
+        // Then
+        $this->assertSame([], array_values(array_diff($this->allOrderIds(), $before)), 'No order may be created.');
+        $this->assertFalse($answer['success'] ?? null, 'Answer: ' . wp_json_encode($answer));
     }
 
     /**
@@ -302,10 +403,14 @@ class ApplePayContactKeptOnOrderTest extends ExpressFlowTestCase
      *
      * @return array<string, mixed>
      */
-    private function postFromTheProductPage($container, AppleAjaxRequests $handler, array $contact): array
-    {
+    private function postFromTheProductPage(
+        $container,
+        AppleAjaxRequests $handler,
+        array $contact,
+        string $productId
+    ): array {
         $this->postForm($container, 'mollie_apple_pay_create_order', $contact);
-        $_POST['productId'] = '1';
+        $_POST['productId'] = $productId;
         $_POST['productQuantity'] = '1';
         $_REQUEST = array_merge($_REQUEST, $_POST);
 

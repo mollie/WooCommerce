@@ -192,11 +192,12 @@ class ActivationModule implements ExecutableModule, ServiceModule
         // Keep only migrators whose target falls in the open-closed window
         // (V_old, V_new]: strictly newer than what's on disk, no newer than
         // the version we're upgrading to.
+        $upperBound = (string) preg_replace('/-.*$/', '', $this->pluginVersion);
         $applicable = array_filter(
             $this->migrators,
-            function (MigratorInterface $m) use ($storedVersion): bool {
+            static function (MigratorInterface $m) use ($storedVersion, $upperBound): bool {
                 return version_compare($m->targetVersion(), $storedVersion, '>')
-                    && version_compare($m->targetVersion(), $this->pluginVersion, '<=');
+                    && version_compare($m->targetVersion(), $upperBound, '<=');
             }
         );
 

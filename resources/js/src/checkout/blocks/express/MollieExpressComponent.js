@@ -80,7 +80,6 @@ function readCart( select ) {
 	const { status } = expressReadiness( {
 		itemCount: cart.items?.length ?? 0,
 		hasSubscription: ( cart.items ?? [] ).some( isSubscription ),
-		nothingToPay: withoutShipping === 0,
 	} );
 
 	return {

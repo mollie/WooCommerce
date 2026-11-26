@@ -45,6 +45,7 @@ jest.mock(
  * @param {boolean} cart.rateSelected  The shopper's rate is selected and priced.
  * @param {string}  cart.rateName      The selected rate's name.
  * @param {number}  cart.quantity      How many of the one line.
+ * @param {number}  cart.itemPrice     What the items cost in cents, shipping not included.
  * @return {Object} What the component's select() reads.
  */
 const mockCartStore = ( {
@@ -53,12 +54,15 @@ const mockCartStore = ( {
 	rateSelected = false,
 	rateName = 'Flat rate',
 	quantity = 1,
+	itemPrice = 1000,
 } = {} ) => ( {
 	getCartData: () => ( { items: [ { key: 'line-1', quantity } ] } ),
 	getCartTotals: () => ( {
 		currency_code: 'EUR',
 		// Blocks' total includes the shipping once a rate is selected; the session is priced without it.
-		total_price: needsShipping && rateSelected ? '1605' : '1000',
+		total_price: String(
+			itemPrice + ( needsShipping && rateSelected ? 605 : 0 )
+		),
 		total_shipping: needsShipping && rateSelected ? '500' : null,
 		total_shipping_tax: needsShipping && rateSelected ? '105' : null,
 	} ),
@@ -314,6 +318,25 @@ describe( 'what the express area shows', () => {
 			needsShipping: true,
 			address: { country: 'LU' },
 			rateSelected: false,
+		} );
+
+		expect( container.innerHTML ).not.toBe( '' );
+		expect( sessionRequests() ).toBe( 1 );
+	} );
+
+	/**
+	 * Scenario: a cart whose items cost nothing is offered while it still pays for shipping
+	 *   Given a cart that ships, whose items cost nothing after a 100% coupon, and a rate is chosen
+	 *   When the checkout renders the express area
+	 *   Then the component is mounted and the store is asked for one session
+	 *
+	 * The wallet adds the shipping the shopper picks to the session, so the cart is still paid for.
+	 */
+	it( '@REQ-B2 mounts for a cart whose items cost nothing', async () => {
+		await openTheCheckout( {
+			needsShipping: true,
+			rateSelected: true,
+			itemPrice: 0,
 		} );
 
 		expect( container.innerHTML ).not.toBe( '' );

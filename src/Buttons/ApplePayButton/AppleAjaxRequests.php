@@ -621,7 +621,12 @@ class AppleAjaxRequests
                     return $data;
                 }
                 foreach (['first_name', 'last_name', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country'] as $field) {
-                    $data['shipping_' . $field] = $shippingAddress[$field] ?? '';
+                    $value = $shippingAddress[$field] ?? '';
+                    //Apple may omit a field; the shopper's posted value stays
+                    if ($value === '' && $field !== 'address_2') {
+                        continue;
+                    }
+                    $data['shipping_' . $field] = $value;
                 }
                 return $data;
             }

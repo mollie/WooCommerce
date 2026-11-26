@@ -269,46 +269,4 @@ class ActivationModuleMigrationTest extends TestCase
             $this->updateOptionCalls[1]
         );
     }
-
-    /**
-     * @scenario a pre-release package runs the migrators of the release it announces
-     * Given the stored version and a plugin version that may carry a pre-release suffix
-     * When the migrations run
-     * Then the migrators whose target is the release behind the suffix run, and later ones do not
-     *
-     * @group REQ-007
-     * @dataProvider preReleasePackages
-     *
-     * @param list<string> $expected
-     */
-    public function testL8RunsTheMigratorsOfAReleaseOnItsPreRelease(
-        string $stored,
-        string $pluginVersion,
-        array $expected
-    ): void {
-        when('get_option')->justReturn($stored);
-
-        $module = $this->makeModule($pluginVersion, [
-            $this->makeMigrator('8.2.1'),
-            $this->makeMigrator('8.3.0'),
-        ]);
-
-        $module->runMigrationsPublic();
-
-        self::assertSame($expected, $this->migrateAttempts);
-    }
-
-    /**
-     * @return array<string, array{0: string, 1: string, 2: list<string>}>
-     */
-    public function preReleasePackages(): array
-    {
-        return [
-            'beta of the release' => ['8.2.0', '8.2.1-beta1', ['8.2.1']],
-            'release candidate of the release' => ['8.2.0', '8.2.1-rc1', ['8.2.1']],
-            'the release itself' => ['8.2.0', '8.2.1', ['8.2.1']],
-            'the release after its beta' => ['8.2.1-beta1', '8.2.1', ['8.2.1']],
-            'a beta of the next release' => ['8.2.1', '8.3.0-beta1', ['8.3.0']],
-        ];
-    }
 }

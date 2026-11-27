@@ -17,7 +17,7 @@ class PropertiesDictionary
     /**
      * @var string
      */
-    public const BILLING_CONTACT_INVALID = 'billing Contact Invalid';
+    public const BILLING_CONTACT_INVALID = 'billingContactInvalid';
     /**
      * @var string[]
      */
@@ -96,7 +96,7 @@ class PropertiesDictionary
     /**
      * @var string
      */
-    public const SHIPPING_CONTACT_INVALID = 'shipping Contact Invalid';
+    public const SHIPPING_CONTACT_INVALID = 'shippingContactInvalid';
     /**
      * @var string
      */

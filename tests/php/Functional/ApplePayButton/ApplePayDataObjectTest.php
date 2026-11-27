@@ -164,15 +164,86 @@ class ApplePayDataObjectTest extends TestCase
         $dataObject->updateContactData();
         $expectedErrorsContact = [
             [
-                'errorCode' => 'shipping Contact Invalid',
-                'contactField' => 'postalCode'
-            ],
-            [
-                'errorCode' => 'shipping Contact Invalid',
+                'errorCode' => 'shippingContactInvalid',
                 'contactField' => 'countryCode'
             ]
         ];
         self::assertEquals($expectedErrorsContact, $dataObject->errors());
+    }
+
+    /**
+     * @scenario The order address needs a name and a country, nothing else
+     * Given an order request whose contacts carry the given parts
+     * When the data object reads the order
+     * Then the shipping address is built with '' for every missing field, or is empty with one error naming the country
+     *
+     * @test
+     * @dataProvider contactsForTheOrderAddress
+     * @group REQ-244
+     *
+     * @param array<string, string> $contact
+     * @param array<string, string> $expectedAddress
+     * @param array<int, array<string, string>> $expectedErrors
+     */
+    public function it_builds_the_complete_address_from_name_and_country_only(
+        array $contact,
+        array $expectedAddress,
+        array $expectedErrors
+    ): void {
+        // Given
+        $postDummyData = new postDTOTestsStubs();
+        $logger = $this->helperMocks->loggerMock();
+        $_POST = [
+            'woocommerce-process-checkout-nonce' => $postDummyData->nonce,
+            'shippingContact' => $contact,
+            'billingContact' => ['countryCode' => 'IE'] + $contact,
+        ];
+        expect('wp_verify_nonce')->andReturn(true);
+        $dataObject = new ApplePayDataObjectHttp($logger);
+
+        // When
+        $dataObject->orderData('cart');
+
+        // Then
+        self::assertSame($expectedErrors, $dataObject->errors());
+        self::assertSame($expectedAddress, $dataObject->shippingAddress());
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, array<string, string>, array<int, array<string, string>>}>
+     */
+    public function contactsForTheOrderAddress(): array
+    {
+        $named = [
+            'givenName' => 'Ada',
+            'familyName' => 'Lovelace',
+            'emailAddress' => 'ada@example.com',
+            'phoneNumber' => '0871234567',
+        ];
+
+        return [
+            'names, email, phone and country' => [
+                $named + ['countryCode' => 'ie'],
+                [
+                    'first_name' => 'Ada',
+                    'last_name' => 'Lovelace',
+                    'email' => 'ada@example.com',
+                    'phone' => '0871234567',
+                    'address_1' => '',
+                    'address_2' => '',
+                    'city' => '',
+                    'state' => '',
+                    'postcode' => '',
+                    'country' => 'IE',
+                ],
+                [],
+            ],
+            'no country code' => [
+                $named + ['countryCode' => ''],
+                [],
+                [['errorCode' => 'shippingContactInvalid', 'contactField' => 'countryCode']],
+            ],
+        ];
     }
 
 

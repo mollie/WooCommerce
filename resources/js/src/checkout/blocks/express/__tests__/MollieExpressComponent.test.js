@@ -45,6 +45,7 @@ jest.mock(
  * @param {boolean} cart.rateSelected  The shopper's rate is selected and priced.
  * @param {string}  cart.rateName      The selected rate's name.
  * @param {number}  cart.quantity      How many of the one line.
+ * @param {number}  cart.itemPrice     What the items cost in cents, shipping not included.
  * @return {Object} What the component's select() reads.
  */
 const mockCartStore = ( {
@@ -53,12 +54,15 @@ const mockCartStore = ( {
 	rateSelected = false,
 	rateName = 'Flat rate',
 	quantity = 1,
+	itemPrice = 1000,
 } = {} ) => ( {
 	getCartData: () => ( { items: [ { key: 'line-1', quantity } ] } ),
 	getCartTotals: () => ( {
 		currency_code: 'EUR',
 		// Blocks' total includes the shipping once a rate is selected; the session is priced without it.
-		total_price: needsShipping && rateSelected ? '1605' : '1000',
+		total_price: String(
+			itemPrice + ( needsShipping && rateSelected ? 605 : 0 )
+		),
 		total_shipping: needsShipping && rateSelected ? '500' : null,
 		total_shipping_tax: needsShipping && rateSelected ? '105' : null,
 	} ),
@@ -87,14 +91,22 @@ let mockCart = mockCartStore();
 const mockPaymentStore = {
 	__internalUpdateAvailablePaymentMethods: jest.fn(),
 };
+/** Blocks' cart store: asked to fetch the cart again. */
+const mockCartDispatch = {
+	invalidateResolutionForStore: jest.fn(),
+};
 
 jest.mock(
 	'@wordpress/data',
 	() => ( {
 		useSelect: ( mapSelect ) => mapSelect( () => mockCart ),
 		select: () => mockCart,
-		dispatch: ( store ) =>
-			store === 'wc/store/payment' ? mockPaymentStore : {},
+		dispatch: ( store ) => {
+			if ( store === 'wc/store/payment' ) {
+				return mockPaymentStore;
+			}
+			return store === 'wc/store/cart' ? mockCartDispatch : {};
+		},
 	} ),
 	{ virtual: true }
 );
@@ -306,6 +318,25 @@ describe( 'what the express area shows', () => {
 			needsShipping: true,
 			address: { country: 'LU' },
 			rateSelected: false,
+		} );
+
+		expect( container.innerHTML ).not.toBe( '' );
+		expect( sessionRequests() ).toBe( 1 );
+	} );
+
+	/**
+	 * Scenario: a cart whose items cost nothing is offered while it still pays for shipping
+	 *   Given a cart that ships, whose items cost nothing after a 100% coupon, and a rate is chosen
+	 *   When the checkout renders the express area
+	 *   Then the component is mounted and the store is asked for one session
+	 *
+	 * The wallet adds the shipping the shopper picks to the session, so the cart is still paid for.
+	 */
+	it( '@REQ-B2 mounts for a cart whose items cost nothing', async () => {
+		await openTheCheckout( {
+			needsShipping: true,
+			rateSelected: true,
+			itemPrice: 0,
 		} );
 
 		expect( container.innerHTML ).not.toBe( '' );
@@ -640,5 +671,46 @@ describe( 'a submit', () => {
 				( [ , route ] ) => route === SESSION_ROUTE
 			)
 		).toHaveLength( 2 );
+	} );
+
+	/**
+	 * Scenario: the cart changed after express checkout was started
+	 *   Given a checkout whose cart was changed in another tab
+	 *   When the order route refuses with cart_changed or session_replaced
+	 *   Then the cart Blocks shows is fetched again
+	 *   And the store's message still shows
+	 *
+	 * @param {string} code The refusal code the order route answers with.
+	 */
+	const theCartBlocksShowsIsFetchedAgainWhenTheOrderRouteRefusesWith = async (
+		code
+	) => {
+		mockCartDispatch.invalidateResolutionForStore.mockClear();
+		theStoreAnswersTheOrderWith( {
+			ok: false,
+			code,
+			message: 'Your order changed after express checkout was started.',
+		} );
+
+		await theShopperApprovesInTheWallet();
+
+		expect(
+			mockCartDispatch.invalidateResolutionForStore
+		).toHaveBeenCalledTimes( 1 );
+		expect( notice() ).toBe(
+			'Your order changed after express checkout was started.'
+		);
+	};
+
+	it( '@REQ-B6 refreshes the cart Blocks shows when the cart changed', async () => {
+		await theCartBlocksShowsIsFetchedAgainWhenTheOrderRouteRefusesWith(
+			'cart_changed'
+		);
+	} );
+
+	it( '@REQ-B6 refreshes the cart Blocks shows when another tab replaced the session', async () => {
+		await theCartBlocksShowsIsFetchedAgainWhenTheOrderRouteRefusesWith(
+			'session_replaced'
+		);
 	} );
 } );

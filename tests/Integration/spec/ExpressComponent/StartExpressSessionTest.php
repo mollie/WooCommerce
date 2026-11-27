@@ -651,26 +651,32 @@ class StartExpressSessionTest extends ExpressFlowTestCase
     // ──────────────────────────────────────────────────────────────────────────
 
     /**
-     * Scenario: a cart with nothing to pay is not sent to Mollie
+     * Scenario: a cart whose items cost nothing gets a session
      *   Given a checkout that is otherwise ready, whose total is zero
      *   When the checkout asks for a session
-     *   Then the request is refused as not available, and nothing is sent to Mollie
+     *   Then one session is created at Mollie, which adds the shipping the shopper picks
      *
      * @test
      * @group REQ-B2
      */
-    public function it_sends_no_session_to_mollie_for_a_cart_that_costs_nothing(): void
+    public function it_sends_a_session_to_mollie_for_a_cart_that_costs_nothing(): void
     {
         $this->readyGuestCheckout();
-        $this->addTestFilter('woocommerce_calculated_total', static fn (): float => 0.0, PHP_INT_MAX);
-        $this->recalculate();
-        $this->assertSame('0.00', $this->cartTotal(), 'The cart must cost nothing, or the scenario proves nothing.');
+        $coupon = new \WC_Coupon();
+        $coupon->set_props(['code' => 'express-free', 'discount_type' => 'percent', 'amount' => '100']);
+        $coupon->save();
+        try {
+            $this->assertTrue(WC()->cart->apply_coupon('express-free'));
+            $this->recalculate();
 
-        $answer = $this->startSession();
+            $answer = $this->startSession();
 
-        $this->assertSame(409, $answer->get_status());
-        $this->assertSame([], $this->fakeMollie()->requests('POST', 'sessions'));
-        $this->assertSame('nothing_to_pay', $this->loggedEvents('express.session.refused')[0]['context']['reason'] ?? null);
+            $this->assertSame(200, $answer->get_status());
+            $this->assertCount(1, $this->fakeMollie()->requests('POST', 'sessions'));
+            $this->assertSame('0.00', $this->onlySessionPayload()['amount']['value'] ?? null);
+        } finally {
+            wp_delete_post($coupon->get_id(), true);
+        }
     }
 
     /**

@@ -174,18 +174,16 @@ class ExpressAvailabilityTest extends TestCase
     }
 
     /**
-     * Scenario: a cart with nothing to pay is not offered express checkout
-     *   Given the checkout is otherwise available and the cart's price is final
+     * Scenario: a cart whose items cost nothing is still offered express checkout
+     *   Given the checkout is otherwise available
      *   When availability is resolved for a cart whose total is zero
-     *   Then it is unavailable with nothing_to_pay
-     *   And a cart that ships is refused the same way: its total is the cart's without shipping, so it is final
-     *   And a cart whose total is not known is not refused for it
+     *   Then it is available: a cart that ships still pays the shipping the shopper picks in the wallet
      *
      * @dataProvider totals
      * @covers \Mollie\WooCommerce\ExpressComponent\Rules\ExpressAvailability::resolve
      * @group REQ-B2
      */
-    public function testRefusesACartWithNothingToPay(
+    public function testOffersACartWhoseItemsCostNothing(
         ?int $totalInCents,
         bool $needsShipping,
         bool $shippingComplete,
@@ -213,9 +211,9 @@ class ExpressAvailabilityTest extends TestCase
     public function totals(): array
     {
         return [
-            'nothing ships, total zero' => [0, false, false, 'unavailable', 'nothing_to_pay'],
-            'ships, form complete, total zero' => [0, true, true, 'unavailable', 'nothing_to_pay'],
-            'ships, form incomplete, total zero' => [0, true, false, 'unavailable', 'nothing_to_pay'],
+            'nothing ships, total zero' => [0, false, false, 'available', null],
+            'ships, form complete, total zero' => [0, true, true, 'available', null],
+            'ships, form incomplete, total zero' => [0, true, false, 'available', null],
             'one cent to pay' => [1, false, false, 'available', null],
             'total not known' => [null, false, false, 'available', null],
         ];
@@ -231,7 +229,6 @@ class ExpressAvailabilityTest extends TestCase
      *        the shop sells to more than one country
      *   And it is available when the shop sells to one country, even if its rates differ by state or postcode
      *   And an empty cart or a subscription is reported first, and the tax reason before shipping_incomplete
-     *        and nothing_to_pay
      *
      * @dataProvider taxCases
      * @covers \Mollie\WooCommerce\ExpressComponent\Rules\ExpressAvailability::resolve
@@ -352,7 +349,7 @@ class ExpressAvailabilityTest extends TestCase
             'two countries, nothing ships' => [[false], false, false, true, 'billing', $two, false, 1000, 'unavailable', 'tax_depends_on_address'],
             'two countries, ships, form incomplete: not blocked' => [[false], true, false, true, 'billing', $two, false, 1000, 'unavailable', 'tax_depends_on_address'],
             'two countries, total zero: the tax reason first' => [[false], false, false, true, 'billing', $two, false, 0, 'unavailable', 'tax_depends_on_address'],
-            'compatible taxes, total zero' => [[false], false, false, false, 'base', [], false, 0, 'unavailable', 'nothing_to_pay'],
+            'compatible taxes, total zero' => [[false], false, false, false, 'base', [], false, 0, 'available', null],
             'an empty cart is reported first' => [[], false, false, true, 'billing', $two, false, 1000, 'unavailable', 'cart_empty'],
             'a subscription is reported first' => [[true], false, false, true, 'billing', $two, false, 1000, 'unavailable', 'subscription_in_cart'],
         ];

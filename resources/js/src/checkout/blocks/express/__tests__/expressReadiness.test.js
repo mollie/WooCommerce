@@ -5,7 +5,7 @@
  * A pure function over what the block checkout already knows. It is a convenience, not a control:
  * every rule here is enforced again by POST express/session and POST express/order.
  *
- *   hidden   the cart cannot be paid this way (empty, a subscription, or nothing to pay): render nothing
+ *   hidden   the cart cannot be paid this way (empty or a subscription): render nothing
  *   ready    request a session and mount the component
  *
  * The wallet supplies the shipping address and the store prices the options for it, so the
@@ -29,7 +29,6 @@ const cart = ( overrides = {} ) => ( {
 	itemCount: 1,
 	hasSubscription: false,
 	needsShipping: false,
-	nothingToPay: false,
 	...overrides,
 } );
 
@@ -40,7 +39,7 @@ describe( 'expressReadiness', () => {
 	 *   When readiness is decided
 	 *   Then a cart that ships is ready with an empty, half-filled or complete shipping form,
 	 *       with no rate selected and while the totals are calculating
-	 *   And an empty cart, one with a subscription, or one with nothing to pay is hidden
+	 *   And an empty cart or one with a subscription is hidden
 	 */
 	test.each( [
 		[ 'nothing to ship', cart(), READY ],
@@ -71,12 +70,6 @@ describe( 'expressReadiness', () => {
 			'shipping needed, totals calculating',
 			cart( { needsShipping: true, isCalculating: true } ),
 			READY,
-		],
-		[ 'nothing to pay', cart( { nothingToPay: true } ), HIDDEN ],
-		[
-			'nothing to pay, shipping needed',
-			cart( { needsShipping: true, nothingToPay: true } ),
-			HIDDEN,
 		],
 		[ 'empty cart', cart( { itemCount: 0 } ), HIDDEN ],
 		[

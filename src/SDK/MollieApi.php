@@ -43,4 +43,11 @@ interface MollieApi
      * @throws MollieCallFailed incomplete when the list goes on beyond what is read: whether Mollie holds one is not known.
      */
     public function paymentsOfOrderForCustomer(string $customerId, int $orderId, int $createdNotBefore): array;
+
+    /**
+     * Sets the description of an existing payment (PATCH /v2/payments/{id}). Mollie sends no webhook for it.
+     *
+     * @throws MollieCallFailed
+     */
+    public function updatePaymentDescription(string $paymentId, string $description): void;
 }

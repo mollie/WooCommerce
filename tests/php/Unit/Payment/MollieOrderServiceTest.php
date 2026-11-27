@@ -8,6 +8,7 @@ use Mockery;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderFactsBuilder;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderWriter;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressPaymentDescription;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
 use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Payment\MollieOrderService;
@@ -79,7 +80,8 @@ class MollieOrderServiceTest extends TestCase
             [],
             static function (): array {
                 return [];
-            }
+            },
+            new ExpressPaymentDescription(new ProcessRecordStore())
         );
     }
 

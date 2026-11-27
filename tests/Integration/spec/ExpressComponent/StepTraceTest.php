@@ -104,6 +104,10 @@ class StepTraceTest extends ExpressFlowTestCase
                 'rule.decided',
                 'order.written',
                 'lock.released',
+                'mollie.called',
+                'lock.taken',
+                'order.written',
+                'lock.released',
                 self::FLOW . '.finished',
                 // doPaymentForOrder()
                 'lock.taken',
@@ -121,7 +125,7 @@ class StepTraceTest extends ExpressFlowTestCase
         );
         $this->assertNotSame('', (string) ($steps[0]['context']['cid'] ?? ''));
         $this->assertSame($payment['id'], $steps[0]['context']['mollie_id'] ?? null);
-        $this->assertSame($order->get_id(), (int) ($steps[7]['context']['order'] ?? 0));
+        $this->assertSame($order->get_id(), (int) ($steps[11]['context']['order'] ?? 0));
         $this->assertSame(['ExpressOrderMatch', 'FirstSight'], [$steps[3]['context']['rule'] ?? null, $steps[4]['context']['rule'] ?? null]);
     }
 

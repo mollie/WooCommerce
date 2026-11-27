@@ -206,6 +206,7 @@ class ApplePayContactKeptOnOrderTest extends ExpressFlowTestCase
         $this->cartWith(['simple']);
         $this->makeCartVirtual();
         $handler = $this->handler($container);
+        $before = $this->allOrderIds();
 
         // When
         $this->postFromTheCart($container, $handler);
@@ -214,6 +215,10 @@ class ApplePayContactKeptOnOrderTest extends ExpressFlowTestCase
         // Then
         $this->assertSame('D01 F5P2', $data['shipping_postcode']);
         $this->assertSame('Dublin', $data['shipping_city']);
+        $created = array_values(array_diff($this->allOrderIds(), $before));
+        $this->assertCount(1, $created);
+        $order = wc_get_order($created[0]);
+        $this->assertSame('D01 F5P2', $order->get_billing_postcode());
     }
 
     /**

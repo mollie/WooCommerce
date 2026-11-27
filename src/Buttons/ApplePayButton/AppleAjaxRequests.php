@@ -644,6 +644,17 @@ class AppleAjaxRequests
                         $billingAddress[$field] = $shippingAddress[$field];
                     }
                 }
+                $keepFilled = static function (array $address): array {
+                    return array_filter(
+                        $address,
+                        static function ($value, $key): bool {
+                            return $value !== '' || $key === 'address_2';
+                        },
+                        ARRAY_FILTER_USE_BOTH
+                    );
+                };
+                $billingAddress = $keepFilled($billingAddress);
+                $shippingAddress = $keepFilled($shippingAddress);
                 if ($billingAddress !== []) {
                     $order->set_address($billingAddress, 'billing');
                 }

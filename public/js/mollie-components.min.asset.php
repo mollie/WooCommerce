@@ -2,4 +2,4 @@
 
 namespace Mollie;
 
-return array('dependencies' => array(), 'version' => '2b7d5b28e5d458a8c8aa');
+return array('dependencies' => array(), 'version' => '5eed51c3fe1d2953d63a');

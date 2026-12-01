@@ -35,22 +35,42 @@ class RefundProcessor implements RefundProcessorInterface
         }
         // Mollie Payment object not found
         if (!$payment_object_id) {
-            $error_message = __("Can\\'t process refund. Could not find Mollie Payment object id for order %s.", 'mollie-payments-for-woocommerce');
-            $this->deprecatedGatewayHelper->getLogger()->debug(__METHOD__ . ' - ' . sprintf($error_message, $order_id));
-            throw new Exception(esc_html($error_message));
+            $error_message = sprintf(
+                /* translators: %s: WooCommerce order id */
+                __('Can\'t process refund. Could not find Mollie Payment object id for order %s.', 'mollie-payments-for-woocommerce'),
+                $order_id
+            );
+            $this->deprecatedGatewayHelper->getLogger()->debug(__METHOD__ . ' - ' . $error_message);
+            throw new Exception(wp_kses($error_message, []));
         }
         try {
             $payment_object = $this->deprecatedGatewayHelper->getPaymentFactory()->getPaymentObject($payment_object_id, $this->deprecatedGatewayHelper->paymentMethod());
         } catch (ApiException $exception) {
             $exceptionMessage = $exception->getMessage();
             $this->deprecatedGatewayHelper->getLogger()->debug($exceptionMessage);
-            throw new Exception(esc_html($exception->getMessage()));
+            // Mollie's message arrives entity-encoded (WordPressHttpAdapter); decode once, then strip every tag.
+            throw new Exception(wp_kses(html_entity_decode($exception->getMessage(), \ENT_QUOTES | \ENT_HTML5, 'UTF-8'), []));
         }
         if (!$payment_object || !is_object($payment_object)) {
-            $error_message = __("Can\\'t process refund. Could not find Mollie Payment object data for order %s.", 'mollie-payments-for-woocommerce');
-            $this->deprecatedGatewayHelper->getLogger()->debug(__METHOD__ . ' - ' . sprintf($error_message, $order_id));
-            throw new Exception(esc_html($error_message));
+            $error_message = sprintf(
+                /* translators: %s: WooCommerce order id */
+                __('Can\'t process refund. Could not find Mollie Payment object data for order %s.', 'mollie-payments-for-woocommerce'),
+                $order_id
+            );
+            $this->deprecatedGatewayHelper->getLogger()->debug(__METHOD__ . ' - ' . $error_message);
+            throw new Exception(wp_kses($error_message, []));
         }
-        $payment_object->refund($wcOrder, $order_id, $payment_object, $amount, $reason);
+        $result = $payment_object->refund($wcOrder, $order_id, $payment_object, $amount, $reason);
+        if ($result === \true) {
+            return;
+        }
+        if (is_wp_error($result)) {
+            throw new Exception(wp_kses(html_entity_decode($result->get_error_message(), \ENT_QUOTES | \ENT_HTML5, 'UTF-8'), []));
+        }
+        throw new Exception(wp_kses(sprintf(
+            /* translators: %s: WooCommerce order id */
+            __('Mollie did not confirm the refund for order %s.', 'mollie-payments-for-woocommerce'),
+            $order_id
+        ), []));
     }
 }

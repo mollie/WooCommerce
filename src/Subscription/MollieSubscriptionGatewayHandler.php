@@ -5,6 +5,7 @@ namespace Mollie\WooCommerce\Subscription;
 
 use Exception;
 use Mollie\Api\Exceptions\ApiException;
+use Mollie\Api\Resources\Payment;
 use Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler;
 use Mollie\WooCommerce\Notice\NoticeInterface;
 use Mollie\WooCommerce\Payment\MollieObject;
@@ -25,6 +26,7 @@ use Mollie\WooCommerce\SDK\InvalidApiKey;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
+use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Order;
 class MollieSubscriptionGatewayHandler extends MolliePaymentGatewayHandler
@@ -50,13 +52,15 @@ class MollieSubscriptionGatewayHandler extends MolliePaymentGatewayHandler
      * @var MollieSubscription
      */
     protected $subscriptionObject;
+    protected ChargeRenewal $chargeRenewal;
     /**
      * AbstractSubscription constructor.
      */
-    public function __construct(PaymentMethodI $paymentMethod, OrderInstructionsManager $orderInstructionsProcessor, MollieOrderService $mollieOrderService, Data $dataService, Logger $logger, NoticeInterface $notice, HttpResponse $httpResponse, Settings $settingsHelper, MollieObject $mollieObject, PaymentFactory $paymentFactory, string $pluginId, Api $apiHelper, WebhookSecret $webhookSecret)
+    public function __construct(PaymentMethodI $paymentMethod, OrderInstructionsManager $orderInstructionsProcessor, MollieOrderService $mollieOrderService, Data $dataService, Logger $logger, NoticeInterface $notice, HttpResponse $httpResponse, Settings $settingsHelper, MollieObject $mollieObject, PaymentFactory $paymentFactory, string $pluginId, Api $apiHelper, WebhookSecret $webhookSecret, ChargeRenewal $chargeRenewal)
     {
         parent::__construct($paymentMethod, $orderInstructionsProcessor, $mollieOrderService, $dataService, $logger, $notice, $httpResponse, $mollieObject, $paymentFactory, $pluginId);
         $this->apiHelper = $apiHelper;
+        $this->chargeRenewal = $chargeRenewal;
         $middlewares = [new UrlMiddleware($pluginId, $logger, $webhookSecret), new SelectedIssuerMiddleware($pluginId)];
         $middlewareHandler = new MiddlewareHandler($middlewares);
         $this->subscriptionObject = new MollieSubscription($pluginId, $apiHelper, $settingsHelper, $dataService, $logger, $paymentMethod, $middlewareHandler);
@@ -199,96 +203,77 @@ class MollieSubscriptionGatewayHandler extends MolliePaymentGatewayHandler
             do_action($this->pluginId . '_create_payment', $data, $renewal_order);
             $apiKey = $this->dataService->getApiKey();
             $mollieApiClient = $this->apiHelper->getApiClient($apiKey);
-            // Guard against duplicate payment creation when two Action Scheduler jobs
-            // (a regular renewal and a WCS retry) fire for the same renewal order in the
-            // same cron batch. If a payment was already created for this renewal order and
-            // is still open or pending at Mollie, do not submit a second charge.
-            $existingPaymentId = $renewal_order->get_meta('_mollie_payment_id', \true);
-            if ($existingPaymentId) {
-                try {
-                    $existingPayment = $mollieApiClient->payments->get($existingPaymentId);
-                    if (in_array($existingPayment->status, ['open', 'pending'], \true)) {
-                        $this->logger->debug($gateway->id . ': Renewal order ' . $renewal_order_id . ' already has an in-flight payment ' . $existingPaymentId . ' (status: ' . $existingPayment->status . ').' . ' Skipping duplicate payment creation.');
-                        return ['result' => 'success'];
-                    }
-                } catch (ApiException $e) {
-                    $this->logger->debug($gateway->id . ': Could not verify existing payment ' . $existingPaymentId . ' for renewal order ' . $renewal_order_id . ': ' . $e->getMessage() . '. Proceeding with new payment creation.');
-                }
-            }
             $validMandate = \false;
             $renewalOrderMethod = $renewal_order->get_payment_method();
             $isRenewalMethodDirectDebit = in_array($renewalOrderMethod, self::METHODS_NEEDING_UPDATE, \true);
             $renewalOrderMethod = str_replace("mollie_wc_gateway_", "", $renewalOrderMethod);
-            try {
-                // Check if we have a fresh mandate from restore (skip validation)
-                $freshMandateFromRestore = !empty($restoreResult['mandate_id']);
-                if ($freshMandateFromRestore) {
-                    $this->logger->debug("{$gateway->id}: Using fresh mandate {$mandateId} without validation for renewal order {$renewal_order_id}");
-                    $data['mandateId'] = $mandateId;
-                    if ($isRenewalMethodDirectDebit) {
-                        $data['method'] = self::DIRECTDEBIT;
+            // Check if we have a fresh mandate from restore (skip validation)
+            $freshMandateFromRestore = !empty($restoreResult['mandate_id']);
+            // Under the renewal order's lock, the flow asks Mollie about earlier charges; it calls this only when it charges.
+            $outcome = $this->chargeRenewal->run($renewal_order_id, (string) $customer_id, (string) $gateway->title, function () use ($renewal_order_id, $customer_id, $mollieApiClient, $mandateId, $isRenewalMethodDirectDebit, $data, $renewalOrderMethod, $gateway, $freshMandateFromRestore, $validMandate): array {
+                try {
+                    if ($freshMandateFromRestore) {
+                        $this->logger->debug("{$gateway->id}: Using fresh mandate {$mandateId} without validation for renewal order {$renewal_order_id}");
+                        $data['mandateId'] = $mandateId;
+                        if ($isRenewalMethodDirectDebit) {
+                            $data['method'] = self::DIRECTDEBIT;
+                        }
+                        $validMandate = \true;
+                    } elseif (!empty($mandateId)) {
+                        list($mandate, $data, $validMandate) = $this->usePreviousMandate($renewal_order_id, $customer_id, $mollieApiClient, $mandateId, $isRenewalMethodDirectDebit, $data, $validMandate, $gateway);
                     }
-                    $validMandate = \true;
-                } elseif (!empty($mandateId)) {
-                    list($mandate, $data, $validMandate) = $this->usePreviousMandate($renewal_order_id, $customer_id, $mollieApiClient, $mandateId, $isRenewalMethodDirectDebit, $data, $validMandate, $gateway);
+                    if (!$validMandate) {
+                        list($validMandate, $data) = $this->useAnyValidMandate($renewal_order_id, $customer_id, $mollieApiClient, $validMandate, $data, $renewalOrderMethod, $gateway);
+                    }
+                } catch (ApiException $e) {
+                    // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the catch below writes the message to an order note
+                    throw new ApiException(sprintf(
+                        /* translators: Placeholder 1: customer id. */
+                        __('The customer (%s) could not be used or found. ', 'mollie-payments-for-woocommerce') . $e->getMessage(),
+                        $customer_id
+                    ));
                 }
                 if (!$validMandate) {
-                    list($validMandate, $data) = $this->useAnyValidMandate($renewal_order_id, $customer_id, $mollieApiClient, $validMandate, $data, $renewalOrderMethod, $gateway);
-                }
-            } catch (ApiException $e) {
-                throw new ApiException(sprintf(
-                    /* translators: Placeholder 1: customer id. */
-                    __('The customer (%s) could not be used or found. ', 'mollie-payments-for-woocommerce') . $e->getMessage(),
-                    $customer_id
-                ));
-            }
-            // Check that there is at least one valid mandate
-            try {
-                if ($validMandate) {
-                    $payment = $this->apiHelper->getApiClient($apiKey)->payments->create($data);
-                    //check the payment method is the one in the order, if not we want this payment method in the order MOL-596
-                    $paymentMethodUsed = 'mollie_wc_gateway_' . $payment->method;
-                    if ($paymentMethodUsed !== $renewalOrderMethod) {
-                        $renewal_order->set_payment_method($paymentMethodUsed);
-                    }
-                    $renewal_order->save();
-                    //update the valid mandate for this order
-                    if (property_exists($payment, 'mandateId') && $payment->mandateId !== null && $payment->mandateId !== $mandateId) {
-                        $this->logger->debug("{$gateway->id}: updating to mandate {$payment->mandateId}");
-                        $subscription->update_meta_data('_mollie_mandate_id', $payment->mandateId);
-                        $subscription->save();
-                        if ($subscriptionParentOrder) {
-                            $subscriptionParentOrder->update_meta_data('_mollie_mandate_id', $payment->mandateId);
-                            $subscriptionParentOrder->save();
-                        }
-                        $mandateId = $payment->mandateId;
-                    }
-                } else {
                     throw new ApiException(sprintf(
                         /* translators: Placeholder 1: customer id. */
                         __('The customer (%s) does not have a valid mandate.', 'mollie-payments-for-woocommerce-mandate-problem'),
                         $customer_id
                     ));
                 }
-            } catch (ApiException $e) {
-                throw $e;
+                // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                return $data;
+            });
+            $payment = $outcome->payment();
+            if (!$payment instanceof Payment) {
+                // A refused or unknown charge has already left the order failed, with its note.
+                return ['result' => $outcome->succeeded() ? 'success' : 'failure'];
+            }
+            //check the payment method is the one in the order, if not we want this payment method in the order MOL-596
+            $paymentMethodUsed = 'mollie_wc_gateway_' . $payment->method;
+            if ($paymentMethodUsed !== $renewalOrderMethod) {
+                $renewal_order->set_payment_method($paymentMethodUsed);
+            }
+            $renewal_order->save();
+            //update the valid mandate for this order
+            if (property_exists($payment, 'mandateId') && $payment->mandateId !== null && $payment->mandateId !== $mandateId) {
+                $this->logger->debug("{$gateway->id}: updating to mandate {$payment->mandateId}");
+                $subscription->update_meta_data('_mollie_mandate_id', $payment->mandateId);
+                $subscription->save();
+                if ($subscriptionParentOrder) {
+                    $subscriptionParentOrder->update_meta_data('_mollie_mandate_id', $payment->mandateId);
+                    $subscriptionParentOrder->save();
+                }
+                $mandateId = $payment->mandateId;
             }
             // Update first payment method to actual recurring payment method used for renewal order
             $this->updateFirstPaymentMethodToRecurringPaymentMethod($renewal_order, $renewal_order_id, $payment);
             // Log successful creation of payment
             $this->logger->debug($gateway->id . ': Renewal payment ' . $payment->id . ' (' . $payment->mode . ') created for order ' . $renewal_order_id . ' payment json response: ' . wp_json_encode($payment));
-            // phpstan:ignore [mollie-stub] Mollie Payment object exposes _links and mode as dynamic stdClass properties not covered by type definitions
-            // @phpstan-ignore-next-line
             if (isset($payment->_links->changePaymentState->href) && $payment->mode === 'test') {
                 $renewal_order->add_order_note('MOLLIE TEST MODE: URL to change payment state for renewal payment: <a href="' . $payment->_links->changePaymentState->href . '" target="_blank">' . $payment->_links->changePaymentState->href . '</a>');
             }
-            // Unset & set active Mollie payment
-            // Get correct Mollie Payment Object
-            $payment_object = $this->paymentFactory->getPaymentObject($payment);
-            $payment_object->unsetActiveMolliePayment($renewal_order_id);
-            $payment_object->setActiveMolliePayment($renewal_order_id);
-            // Set Mollie customer
-            $this->dataService->setUserMollieCustomerIdAtSubscription($renewal_order_id, $payment_object->customerId());
+            // Set Mollie customer; the flow already linked the payment under the order's lock.
+            $this->dataService->setUserMollieCustomerIdAtSubscription($renewal_order_id, $payment->customerId);
             // Tell WooCommerce a new payment was created for the order/subscription
             do_action($this->pluginId . '_payment_created', $payment, $renewal_order);
             // Update order status and add order note

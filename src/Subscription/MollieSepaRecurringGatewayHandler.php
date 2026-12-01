@@ -19,6 +19,7 @@ use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
+use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Mollie\Psr\Log\LoggerInterface as Logger;
 class MollieSepaRecurringGatewayHandler extends \Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler
 {
@@ -28,9 +29,9 @@ class MollieSepaRecurringGatewayHandler extends \Mollie\WooCommerce\Subscription
     /**
      * AbstractSepaRecurring constructor.
      */
-    public function __construct(PaymentMethodI $directDebitPaymentMethod, PaymentMethodI $paymentMethod, OrderInstructionsManager $orderInstructionsService, MollieOrderService $mollieOrderService, Data $dataService, Logger $logger, NoticeInterface $notice, HttpResponse $httpResponse, Settings $settingsHelper, MollieObject $mollieObject, PaymentFactory $paymentFactory, string $pluginId, Api $apiHelper, WebhookSecret $webhookSecret)
+    public function __construct(PaymentMethodI $directDebitPaymentMethod, PaymentMethodI $paymentMethod, OrderInstructionsManager $orderInstructionsService, MollieOrderService $mollieOrderService, Data $dataService, Logger $logger, NoticeInterface $notice, HttpResponse $httpResponse, Settings $settingsHelper, MollieObject $mollieObject, PaymentFactory $paymentFactory, string $pluginId, Api $apiHelper, WebhookSecret $webhookSecret, ChargeRenewal $chargeRenewal)
     {
-        parent::__construct($paymentMethod, $orderInstructionsService, $mollieOrderService, $dataService, $logger, $notice, $httpResponse, $settingsHelper, $mollieObject, $paymentFactory, $pluginId, $apiHelper, $webhookSecret);
+        parent::__construct($paymentMethod, $orderInstructionsService, $mollieOrderService, $dataService, $logger, $notice, $httpResponse, $settingsHelper, $mollieObject, $paymentFactory, $pluginId, $apiHelper, $webhookSecret, $chargeRenewal);
         $directDebitSettings = get_option('mollie_wc_gateway_directdebit_settings');
         if (isset($directDebitSettings['enabled']) && $directDebitSettings['enabled'] === 'yes') {
             $this->recurringMollieMethod = $directDebitPaymentMethod;

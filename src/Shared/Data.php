@@ -43,6 +43,7 @@ class Data
     protected $logger;
     protected $pluginId;
     protected $pluginPath;
+    private \Mollie\WooCommerce\Shared\MethodListCache $methodListCache;
     public function __construct(Api $api_helper, Logger $logger, string $pluginId, Settings $settingsHelper, string $pluginPath)
     {
         $this->api_helper = $api_helper;
@@ -50,6 +51,7 @@ class Data
         $this->logger = $logger;
         $this->pluginId = $pluginId;
         $this->pluginPath = $pluginPath;
+        $this->methodListCache = new \Mollie\WooCommerce\Shared\MethodListCache();
     }
     public function getPluginId(): string
     {
@@ -283,12 +285,10 @@ class Data
         $transient_id = $this->getTransientId(md5(http_build_query($filters_key)));
         try {
             if ($useCache) {
-                // When no cache exists $methods will be `false`
-                $methods = get_transient($transient_id);
+                $methods = $this->methodListCache->read($transient_id);
             } else {
-                delete_transient($transient_id);
+                $this->methodListCache->forget($transient_id);
             }
-            // No cache exists, call the API and cache the result
             if ($methods === \false) {
                 $filters['resource'] = 'orders';
                 $filters['includeWallets'] = 'applepay';
@@ -303,24 +303,16 @@ class Data
                     // get only the public properties of the object
                     $methods_cleaned[] = $public_properties;
                 }
-                // $methods_cleaned is empty array when the API doesn't return any methods, cache the empty array
                 $methods = $methods_cleaned;
-                // Set new transients (as cache)
                 if ($useCache) {
-                    set_transient($transient_id, $methods, \HOUR_IN_SECONDS);
+                    $this->methodListCache->rememberSuccess($transient_id, $methods);
                 }
             }
             return $methods;
         } catch (\Mollie\Api\Exceptions\ApiException $e) {
-            /**
-             * Cache the result for a short period
-             * to prevent hammering the API with requests that are likely to fail again
-             */
-            if ($useCache) {
-                set_transient($transient_id, [], 60 * 5);
-            }
+            $methods = $useCache ? $this->methodListCache->rememberFailure($transient_id, (int) $e->getCode()) : [];
             $this->logger->debug(__FUNCTION__ . ": Could not load Mollie methods (" . ($testMode ? 'test' : 'live') . "): " . $e->getMessage() . ' (' . get_class($e) . ')');
-            return [];
+            return $methods;
         }
     }
     /**
@@ -593,13 +585,11 @@ class Data
         $transient_id = $this->getTransientId(md5(http_build_query($filters_key)));
         try {
             if ($useCache) {
-                // When no cache exists $methods will be `false`
-                $methods = get_transient($transient_id);
+                $methods = $this->methodListCache->read($transient_id);
             } else {
-                delete_transient($transient_id);
+                $this->methodListCache->forget($transient_id);
             }
-            // No cache exists, call the API and cache the result
-            if (empty($methods)) {
+            if ($methods === \false) {
                 if (!$apiKey) {
                     return [];
                 }
@@ -610,24 +600,16 @@ class Data
                     // get only the public properties of the object
                     $methods_cleaned[] = $public_properties;
                 }
-                // $methods_cleaned is empty array when the API doesn't return any methods, cache the empty array
                 $methods = $methods_cleaned;
-                // Set new transients (as cache) only if we have something in
-                if ($useCache && !empty($methods)) {
-                    set_transient($transient_id, $methods, \HOUR_IN_SECONDS);
+                if ($useCache) {
+                    $this->methodListCache->rememberSuccess($transient_id, $methods);
                 }
             }
             return $methods;
         } catch (\Mollie\Api\Exceptions\ApiException $e) {
-            /**
-             * Cache the result for a short period
-             * to prevent hammering the API with requests that are likely to fail again
-             */
-            if ($useCache) {
-                set_transient($transient_id, [], 60 * 5);
-            }
+            $methods = $useCache ? $this->methodListCache->rememberFailure($transient_id, (int) $e->getCode()) : [];
             $this->logger->debug(__FUNCTION__ . ": Could not load Mollie all available methods");
-            return [];
+            return $methods;
         }
     }
     /**

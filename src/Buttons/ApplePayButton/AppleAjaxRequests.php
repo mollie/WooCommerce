@@ -172,6 +172,9 @@ class AppleAjaxRequests
         $this->emptyCurrentCart();
         $applePayRequestDataObject = $this->applePayDataObjectHttp();
         $applePayRequestDataObject->orderData('productDetail');
+        if ($applePayRequestDataObject->hasErrors()) {
+            $this->refuseOrder($applePayRequestDataObject->errors());
+        }
         $cartItemKey = $cart->add_to_cart((int) filter_input(\INPUT_POST, 'productId', \FILTER_SANITIZE_NUMBER_INT), (int) filter_input(\INPUT_POST, 'productQuantity', \FILTER_VALIDATE_INT));
         $this->addAddressesToOrder($applePayRequestDataObject);
         WC()->checkout()->process_checkout();
@@ -197,8 +200,23 @@ class AppleAjaxRequests
         $this->responseAfterSuccessfulResult();
         $applePayRequestDataObject = $this->applePayDataObjectHttp();
         $applePayRequestDataObject->orderData('cart');
+        if ($applePayRequestDataObject->hasErrors()) {
+            $this->refuseOrder($applePayRequestDataObject->errors());
+        }
         $this->addAddressesToOrder($applePayRequestDataObject);
         WC()->checkout()->process_checkout();
+    }
+    /**
+     * Gives the shopper the cart back first when the handler emptied it.
+     *
+     * @param array $errors [['errorCode'=>required, 'contactField'=>'']]
+     */
+    private function refuseOrder(array $errors): void
+    {
+        if ($this->reloadCart) {
+            $this->reloadCart(WC()->cart);
+        }
+        wp_send_json_error($this->responseTemplates->authorizationResultResponse('STATUS_FAILURE', '0', $errors));
     }
     /**
      * Data Object to collect and validate all needed data collected
@@ -429,18 +447,37 @@ class AppleAjaxRequests
                 return $data;
             }
             foreach (['first_name', 'last_name', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country'] as $field) {
-                $data['shipping_' . $field] = $shippingAddress[$field] ?? '';
+                $value = $shippingAddress[$field] ?? '';
+                //Apple may omit a field; the shopper's posted value stays
+                if ($value === '' && $field !== 'address_2') {
+                    continue;
+                }
+                $data['shipping_' . $field] = $value;
             }
             return $data;
         });
         add_action('woocommerce_checkout_create_order', static function ($order, $data) use ($applePayRequestDataObject) {
-            if ($applePayRequestDataObject->shippingMethod() !== null) {
-                $billingAddress = $applePayRequestDataObject->billingAddress();
-                $shippingAddress = $applePayRequestDataObject->shippingAddress();
-                //apple puts email in shippingAddress while we get it from WC's billingAddress
-                $billingAddress['email'] = $shippingAddress['email'];
-                $billingAddress['phone'] = $shippingAddress['phone'];
+            $billingAddress = $applePayRequestDataObject->billingAddress();
+            $shippingAddress = $applePayRequestDataObject->shippingAddress();
+            //apple puts email in shippingAddress while we get it from WC's billingAddress
+            //an empty value never replaces what WooCommerce took from the posted form
+            unset($billingAddress['email'], $billingAddress['phone']);
+            foreach (['email', 'phone'] as $field) {
+                if (!empty($shippingAddress[$field])) {
+                    $billingAddress[$field] = $shippingAddress[$field];
+                }
+            }
+            $keepFilled = static function (array $address): array {
+                return array_filter($address, static function ($value, $key): bool {
+                    return $value !== '' || $key === 'address_2';
+                }, \ARRAY_FILTER_USE_BOTH);
+            };
+            $billingAddress = $keepFilled($billingAddress);
+            $shippingAddress = $keepFilled($shippingAddress);
+            if ($billingAddress !== []) {
                 $order->set_address($billingAddress, 'billing');
+            }
+            if ($shippingAddress !== []) {
                 $order->set_address($shippingAddress, 'shipping');
             }
         }, 10, 2);

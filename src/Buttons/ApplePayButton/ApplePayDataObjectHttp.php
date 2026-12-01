@@ -209,11 +209,11 @@ class ApplePayDataObjectHttp
      */
     protected function simplifiedAddress($contactInfo)
     {
-        $required = ['locality' => 'locality', 'postalCode' => 'postalCode', 'countryCode' => 'countryCode'];
+        $required = ['countryCode' => 'countryCode'];
         if (!$this->addressHasRequiredFieldsValues($contactInfo, $required, \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT_INVALID)) {
             return [];
         }
-        return ['city' => $contactInfo['locality'], 'postcode' => $contactInfo['postalCode'], 'country' => strtoupper($contactInfo['countryCode'])];
+        return ['city' => $contactInfo['locality'] ?? '', 'postcode' => $contactInfo['postalCode'] ?? '', 'country' => strtoupper($contactInfo['countryCode'])];
     }
     /**
      * Checks if the address array contains all required fields and if those
@@ -253,11 +253,11 @@ class ApplePayDataObjectHttp
      */
     protected function completeAddress($data, $errorCode)
     {
-        $required = ['givenName' => 'name', 'familyName' => 'name', 'addressLines' => 'addressLines', 'locality' => 'locality', 'postalCode' => 'postalCode', 'countryCode' => 'countryCode'];
+        $required = ['givenName' => 'name', 'familyName' => 'name', 'countryCode' => 'countryCode'];
         if (!$this->addressHasRequiredFieldsValues($data, $required, $errorCode)) {
             return [];
         }
-        return ['first_name' => $data['givenName'], 'last_name' => $data['familyName'], 'email' => $data['emailAddress'] ?? '', 'phone' => $data['phoneNumber'] ?? '', 'address_1' => $data['addressLines'][0] ?? '', 'address_2' => $data['addressLines'][1] ?? '', 'city' => $data['locality'], 'state' => $data['administrativeArea'], 'postcode' => $data['postalCode'], 'country' => strtoupper($data['countryCode'])];
+        return ['first_name' => $data['givenName'], 'last_name' => $data['familyName'], 'email' => $data['emailAddress'] ?? '', 'phone' => $data['phoneNumber'] ?? '', 'address_1' => $data['addressLines'][0] ?? '', 'address_2' => $data['addressLines'][1] ?? '', 'city' => $data['locality'] ?? '', 'state' => $data['administrativeArea'] ?? '', 'postcode' => $data['postalCode'] ?? '', 'country' => strtoupper($data['countryCode'])];
     }
     /**
      * @param       $requiredProductFields

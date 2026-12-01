@@ -8,6 +8,7 @@ use Mollie\WooCommerce\ExpressComponent\Rules\FirstSight;
 use Mollie\WooCommerce\ExpressComponent\Rules\Values\ExpressOrderFacts;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderFactsBuilder;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderWriter;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressPaymentDescription;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
 use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Payment\OrderLock;
@@ -29,7 +30,7 @@ final class ResolveExpressPayment
      * @param array<string, array{gatewayId: string, paidAs?: string, paidWallet?: string}> $wallets
      * @param callable(): array<int, string> $registeredGatewayIds
      */
-    public function __construct(private MollieApi $mollie, private ExpressOrderFactsBuilder $orderFacts, private OrderLock $lock, private ExpressOrderWriter $writer, private EventLog $log, private OrphanedExpressPayments $orphaned, private array $wallets, private $registeredGatewayIds)
+    public function __construct(private MollieApi $mollie, private ExpressOrderFactsBuilder $orderFacts, private OrderLock $lock, private ExpressOrderWriter $writer, private EventLog $log, private OrphanedExpressPayments $orphaned, private array $wallets, private $registeredGatewayIds, private ExpressPaymentDescription $descriptions)
     {
     }
     /**
@@ -89,7 +90,8 @@ final class ResolveExpressPayment
         // Not an order fact, so it is read before the lock.
         $registeredGatewayIds = ($this->registeredGatewayIds)();
         $reason = null;
-        $order = $this->lock->withFreshOrder($found->get_id(), function (WC_Order $fresh) use ($payment, $registeredGatewayIds, &$reason): ?WC_Order {
+        $description = null;
+        $order = $this->lock->withFreshOrder($found->get_id(), function (WC_Order $fresh) use ($payment, $registeredGatewayIds, &$reason, &$description): ?WC_Order {
             $facts = $this->orderFacts->fromOrder($fresh, $payment);
             $decision = $this->decide($payment, $facts);
             if ($decision instanceof Refuse) {
@@ -100,6 +102,8 @@ final class ResolveExpressPayment
             $firstSight = FirstSight::decide($payment, $facts, $this->wallets, $registeredGatewayIds);
             $this->log->info('rule.decided', ['order' => $facts->orderId(), 'rule' => 'FirstSight', 'verdict' => $firstSight->gatewayId() !== null ? 'gateway' : 'unmatched', 'inputs' => sprintf('method=%s wallet=%s gateway=%s shipping_line=%s', (string) $payment->method(), $this->matchedWalletKey((string) $firstSight->gatewayId()), (string) $firstSight->gatewayId(), $firstSight->shippingLine() !== null ? 'added' : 'none')]);
             $this->writer->recordFirstSight($fresh, $firstSight);
+            // After the names are on the order, so the description can use them.
+            $description = $this->descriptions->pendingFor($fresh, $payment->id());
             return $fresh;
         });
         if ($order === null) {
@@ -109,7 +113,28 @@ final class ResolveExpressPayment
         }
         $this->log->info('express.payment.matched', ['order' => $order->get_id(), 'mollie_id' => $paymentId, 'wallet' => (string) $payment->method(), 'status' => $payment->status()]);
         $result = 'matched';
+        if ($description !== null) {
+            $this->describePayment($order, $payment->id(), $description);
+        }
         return $order;
+    }
+    /**
+     * Outside the lock: a Mollie call must not hold it. A failure changes nothing else; the next delivery tries again.
+     */
+    private function describePayment(WC_Order $order, string $paymentId, string $description): void
+    {
+        try {
+            $this->mollie->updatePaymentDescription($paymentId, $description);
+            $this->lock->withFreshOrder($order->get_id(), function (WC_Order $fresh) use ($paymentId): WC_Order {
+                $this->descriptions->recordSent($fresh, $paymentId);
+                return $fresh;
+            });
+        } catch (Throwable $failed) {
+            // The exception text can hold Mollie's response body, so only the kind is logged.
+            $this->log->warning('express.payment.description_failed', ['mollie_id' => $paymentId, 'kind' => $failed instanceof MollieCallFailed ? $failed->kind() : ($failed instanceof OrderLockTimeout ? 'lock_timeout' : 'unexpected')]);
+            return;
+        }
+        $this->log->info('express.payment.described', ['order' => $order->get_id(), 'mollie_id' => $paymentId]);
     }
     private function decide(PaymentSnapshot $payment, ?ExpressOrderFacts $facts): Admit|Refuse
     {

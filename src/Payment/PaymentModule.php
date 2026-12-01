@@ -6,6 +6,7 @@ namespace Mollie\WooCommerce\Payment;
 
 use Mollie\WooCommerce\ExpressComponent\Rules\StartOrderDecision;
 use Mollie\WooCommerce\Payment\Rules\CancelUnpaidSchedule;
+use Mollie\WooCommerce\Payment\Rules\WebhookGuards;
 use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
 use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
 use Mollie\Inpsyde\Modularity\Module\ServiceModule;
@@ -13,11 +14,13 @@ use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\Resources\Refund;
 use Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler;
 use Mollie\WooCommerce\Gateway\Refund\OrderItemsRefunder;
+use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\MerchantCapture\Capture\Action\CapturePayment;
 use Mollie\WooCommerce\Payment\Webhooks\RestApi;
 use Mollie\WooCommerce\PaymentMethods\InstructionStrategies\OrderInstructionsManager;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
+use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
 use Mollie\Psr\Container\ContainerInterface;
@@ -156,8 +159,13 @@ class PaymentModule implements ServiceModule, ExecutableModule
         $mollieOrderService = $this->container->get(\Mollie\WooCommerce\Payment\MollieOrderService::class);
         try {
             $checked = $mollieOrderService->doPaymentForOrder($order);
-        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout $busy) {
-            // Busy elsewhere; the next run looks again.
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout) {
+            // Not known to be unpaid; the next run looks again.
+            return;
+        } catch (MollieCallFailed $failure) {
+            $eventLog = $this->container->get(EventLog::class);
+            assert($eventLog instanceof EventLog);
+            $eventLog->warning('order.unpaid.kept', ['order' => $order->get_id(), 'kind' => $failure->kind()]);
             return;
         }
         if ($checked) {
@@ -165,6 +173,10 @@ class PaymentModule implements ServiceModule, ExecutableModule
             if (!$order->has_status('pending')) {
                 return;
             }
+        }
+        if ($this->container->get(\Mollie\WooCommerce\Payment\ProcessRecordStore::class)->read($order)->hasOpen(WebhookGuards::AMOUNT_MISMATCH)) {
+            // Mollie took money that does not pay the total; the merchant settles it, the sweep must not cancel it.
+            return;
         }
         add_filter('mollie-payments-for-woocommerce_order_status_cancelled', static function ($newOrderStatus) {
             return SharedDataDictionary::STATUS_CANCELLED;
@@ -230,12 +242,48 @@ class PaymentModule implements ServiceModule, ExecutableModule
             $this->logger->debug(__METHOD__ . ": Invalid gateway {$gatewayClass} for this plugin. Order {$orderId}.");
             return;
         }
+        $order = $this->settlePaidReturn($order);
         $redirect_url = $mollieGatewayHelper->getReturnRedirectUrlForOrder($order);
         // Add utm_nooverride query string
         $redirect_url = add_query_arg(['utm_nooverride' => 1], $redirect_url);
         $this->logger->debug(__METHOD__ . ": Redirect url on return order {$gateway->id}, order {$orderId}: {$redirect_url}");
         wp_safe_redirect($redirect_url);
         die;
+    }
+    /**
+     * A failed order whose retry Mollie paid is settled on return, before the thank-you page says it was declined.
+     */
+    public function settlePaidReturn(WC_Order $order): WC_Order
+    {
+        if (!$order->has_status('failed')) {
+            return $order;
+        }
+        $mollieOrderService = $this->container->get(\Mollie\WooCommerce\Payment\MollieOrderService::class);
+        try {
+            $mollieOrderService->doPaymentForOrder($order, '', \true);
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout) {
+            // Locked by another request: the lock logged it, the order is shown as it is.
+            return $order;
+        } catch (MollieCallFailed $failure) {
+            $this->logSettleFailed($order, $failure->kind());
+            return $order;
+        } catch (\Throwable $unexpected) {
+            $this->logSettleFailed($order, (new \ReflectionClass($unexpected))->getShortName());
+            return $order;
+        }
+        $fresh = wc_get_order($order->get_id());
+        return $fresh instanceof WC_Order ? $fresh : $order;
+    }
+    /**
+     * Event `return.settle_failed`: only the kind, never the exception text, which can carry Mollie's own words.
+     */
+    private function logSettleFailed(WC_Order $order, string $kind): void
+    {
+        try {
+            $this->container->get(EventLog::class)->warning('return.settle_failed', ['order' => $order->get_id(), 'kind' => $kind]);
+        } catch (\Throwable) {
+            // The redirect matters more than the log line.
+        }
     }
     /**
      * New Payment return url callback

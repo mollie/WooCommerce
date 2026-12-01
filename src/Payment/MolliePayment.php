@@ -30,16 +30,23 @@ class MolliePayment extends \Mollie\WooCommerce\Payment\MollieObject
     public function getPaymentObject($paymentId, $testMode = \false, $useCache = \true)
     {
         try {
-            // Is test mode enabled?
-            $settingsHelper = $this->settingsHelper;
-            $testMode = $settingsHelper->isTestModeEnabled();
-            $apiKey = $this->settingsHelper->getApiKey();
-            self::$payment = $this->apiHelper->getApiClient($apiKey)->payments->get($paymentId);
-            return parent::getPaymentObject($paymentId, $testMode = \false, $useCache = \true);
+            $testMode = $this->settingsHelper->isTestModeEnabled();
+            return $this->fetchPaymentObject($paymentId);
         } catch (ApiException $e) {
             $this->logger->debug(__FUNCTION__ . ": Could not load payment {$paymentId} (" . ($testMode ? 'test' : 'live') . "): " . $e->getMessage() . ' (' . get_class($e) . ')');
         }
         return null;
+    }
+    /**
+     * Asks Mollie for the payment; a failed call is thrown, with Mollie's HTTP status as its code.
+     *
+     * @throws ApiException
+     */
+    public function fetchPaymentObject($paymentId)
+    {
+        $apiKey = $this->settingsHelper->getApiKey();
+        self::$payment = $this->apiHelper->getApiClient($apiKey)->payments->get($paymentId);
+        return parent::getPaymentObject($paymentId, \false, \true);
     }
     /**
      * @param $order
@@ -125,7 +132,11 @@ class MolliePayment extends \Mollie\WooCommerce\Payment\MollieObject
         try {
             $paymentObject = $this->getActiveMolliePayment($orderId);
             if (!$paymentObject) {
-                $errorMessage = "Could not find active Mollie payment for WooCommerce order ' . {$orderId}";
+                $errorMessage = sprintf(
+                    /* translators: %s: WooCommerce order id */
+                    __('Could not find active Mollie payment for WooCommerce order %s.', 'mollie-payments-for-woocommerce'),
+                    $orderId
+                );
                 $this->logger->debug(__METHOD__ . ' - ' . $errorMessage);
                 return new WP_Error('1', $errorMessage);
             }

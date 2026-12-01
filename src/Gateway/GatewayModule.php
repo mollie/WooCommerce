@@ -15,6 +15,7 @@ use Mollie\WooCommerce\BlockService\CheckoutBlockService;
 use Mollie\WooCommerce\Buttons\ApplePayButton\ApplePayDirectHandler;
 use Mollie\WooCommerce\Buttons\PayPalButton\PayPalButtonHandler;
 use Mollie\WooCommerce\Buttons\PayPalButton\PayPalExpressButton;
+use Mollie\WooCommerce\Gateway\Rules\LegacyKlarna;
 use Mollie\WooCommerce\Gateway\Voucher\MaybeDisableGateway;
 use Mollie\WooCommerce\Payment\MollieOrderService;
 use Mollie\WooCommerce\PaymentMethods\Constants;
@@ -43,26 +44,11 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
         add_filter($this->pluginId . '_retrieve_payment_gateways', function () {
             return $this->gatewayClassnames;
         });
-        //filter out old klarna on payments api
-        add_filter('woocommerce_payment_gateways', static function ($gateways) use ($container) {
-            if ($container->get('settings.settings_helper')->isOrderApiSetting()) {
-                return $gateways;
-            }
-            if ((is_wc_endpoint_url('wc-api') || !wp_doing_ajax() && !is_wc_endpoint_url('order-pay') || is_admin()) && !has_block('woocommerce/checkout')) {
-                return $gateways;
-            }
-            $orderMandatoryPaymentMethods = ['mollie_wc_gateway_' . Constants::KLARNAPAYLATER, 'mollie_wc_gateway_' . Constants::KLARNAPAYNOW, 'mollie_wc_gateway_' . Constants::KLARNASLICEIT];
-            foreach ($gateways as $key => $gateway) {
-                if (mollieWooCommerceIsMollieGateway($gateway) && in_array($gateway->id, $orderMandatoryPaymentMethods, \true)) {
-                    unset($gateways[$key]);
-                }
-            }
-            return $gateways;
-        });
         add_filter('woocommerce_available_payment_gateways', static function ($gateways) {
             $maybeEnablegatewayHelper = new MaybeDisableGateway();
             return $maybeEnablegatewayHelper->maybeDisableMealVoucherGateway($gateways);
         });
+        $this->keepLegacyKlarnaSettingOnPaymentsPageToggle($container);
         add_action('woocommerce_after_register_post_type', static function () use ($container) {
             $gateways = WC()->payment_gateways()->payment_gateways();
             $deprecatedGatewayHelpers = $container->get('__deprecated.gateway_helpers');
@@ -286,7 +272,7 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
         if (class_exists('WC_Subscription')) {
             // Do not disable if account page is also checkout
             // (workaround for bug in WC), do disable on change payment method page (param)
-            if (!is_checkout() && is_account_page() || !empty($_GET['change_payment_method'])) {
+            if (!is_checkout() && is_account_page() || !empty($_GET['change_payment_method']) || $this->isOrderPayOfASubscription()) {
                 foreach ($available_gateways as $key => $value) {
                     if (strpos($key, 'mollie_') !== \false) {
                         unset($available_gateways[$key]);
@@ -295,6 +281,13 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
             }
         }
         return $available_gateways;
+    }
+    // WooCommerce Subscriptions zeroes a subscription's total on its order-pay page; only the renewal order carries what is owed.
+    private function isOrderPayOfASubscription(): bool
+    {
+        global $wp;
+        $orderPayId = isset($wp->query_vars['order-pay']) ? absint($wp->query_vars['order-pay']) : 0;
+        return $orderPayId > 0 && function_exists('wcs_is_subscription') && wcs_is_subscription($orderPayId);
     }
     /**
      * If an order is paid with another payment method (gateway) after a first payment was
@@ -311,6 +304,29 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
             $order->save();
         }
         return \true;
+    }
+    /**
+     * The Payments page shows legacy Klarna as off on the Payments API, but its toggle flips the stored value:
+     * answer "off" before WooCommerce writes, so the stored value survives a switch back to the Orders API.
+     * WooCommerce has checked the capability and the nonce before it fires this action.
+     */
+    private function keepLegacyKlarnaSettingOnPaymentsPageToggle(ContainerInterface $container): void
+    {
+        add_action('woocommerce_update_option', static function ($option) use ($container): void {
+            $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            if (!wp_doing_ajax() || $action !== 'woocommerce_toggle_gateway_enabled' || !is_array($option)) {
+                return;
+            }
+            $methodIdByOptionKey = array_combine(array_map(static function (string $methodId): string {
+                return 'mollie_wc_gateway_' . $methodId . '_settings';
+            }, LegacyKlarna::LEGACY_METHOD_IDS), LegacyKlarna::LEGACY_METHOD_IDS);
+            $methodId = $methodIdByOptionKey[$option['id'] ?? ''] ?? null;
+            $canBeActive = $container->get('gateway.legacyKlarnaCanBeActive');
+            if ($methodId !== null && !$canBeActive($methodId)) {
+                wp_send_json_success(\false);
+            }
+        });
     }
     /**
      * @param ContainerInterface $container

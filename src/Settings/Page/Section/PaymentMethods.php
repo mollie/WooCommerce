@@ -171,6 +171,10 @@ class PaymentMethods extends \Mollie\WooCommerce\Settings\Page\Section\AbstractS
             }
             $button = '<a class="button-secondary" href="https://my.mollie.com/dashboard/settings/profiles?utm_source=woocommerce&utm_medium=plugin&utm_campaign=partner" target="_blank">' . esc_html(__('Activate Payment Method', 'mollie-payments-for-woocommerce')) . '</a>';
         }
+        $legacyKlarnaCanBeActive = $this->container->get('gateway.legacyKlarnaCanBeActive');
+        if (!$legacyKlarnaCanBeActive((string) $paymentMethodId)) {
+            $messageOrLink .= ' <span class="mollie-settings-pm__api-note">' . esc_html(__('This method works only with the Orders API. It cannot be active in WooCommerce while the Payments API is selected.', 'mollie-payments-for-woocommerce')) . '</span>';
+        }
         $iconProvider = $paymentMethod->paymentMethodIconProvider($this->container);
         $icon = $iconProvider->provideIcons()[0];
         ob_start();

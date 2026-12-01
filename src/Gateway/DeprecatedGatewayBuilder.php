@@ -14,6 +14,7 @@ use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
+use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Mollie\WooCommerce\Subscription\MollieSepaRecurringGatewayHandler;
 use Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler;
 use Mollie\Psr\Container\ContainerInterface;
@@ -60,13 +61,22 @@ class DeprecatedGatewayBuilder
             $key = 'mollie_wc_gateway_' . $paymentMethodId;
             if ($isSepa && isset($paymentMethods[Constants::DIRECTDEBIT])) {
                 $directDebit = $paymentMethods[Constants::DIRECTDEBIT];
-                $gateways[$key] = new MollieSepaRecurringGatewayHandler($directDebit, $paymentMethod, $orderInstructionsManager, $mollieOrderService, $data, $logger, $notice, $HttpResponseService, $settingsHelper, $mollieObject, $paymentFactory, $pluginId, $apiHelper, $webhookSecret);
+                $gateways[$key] = new MollieSepaRecurringGatewayHandler($directDebit, $paymentMethod, $orderInstructionsManager, $mollieOrderService, $data, $logger, $notice, $HttpResponseService, $settingsHelper, $mollieObject, $paymentFactory, $pluginId, $apiHelper, $webhookSecret, $this->chargeRenewal($container));
             } elseif ($paymentMethod->getProperty('Subscription')) {
-                $gateways[$key] = new MollieSubscriptionGatewayHandler($paymentMethod, $orderInstructionsManager, $mollieOrderService, $data, $logger, $notice, $HttpResponseService, $settingsHelper, $mollieObject, $paymentFactory, $pluginId, $apiHelper, $webhookSecret);
+                $gateways[$key] = new MollieSubscriptionGatewayHandler($paymentMethod, $orderInstructionsManager, $mollieOrderService, $data, $logger, $notice, $HttpResponseService, $settingsHelper, $mollieObject, $paymentFactory, $pluginId, $apiHelper, $webhookSecret, $this->chargeRenewal($container));
             } else {
                 $gateways[$key] = new \Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler($paymentMethod, $orderInstructionsManager, $mollieOrderService, $data, $logger, $notice, $HttpResponseService, $mollieObject, $paymentFactory, $pluginId);
             }
         }
         return $gateways;
+    }
+    /**
+     * Resolved only for a gateway that charges renewals; the container returns one shared instance.
+     */
+    private function chargeRenewal(ContainerInterface $container): ChargeRenewal
+    {
+        $chargeRenewal = $container->get(ChargeRenewal::class);
+        assert($chargeRenewal instanceof ChargeRenewal);
+        return $chargeRenewal;
     }
 }

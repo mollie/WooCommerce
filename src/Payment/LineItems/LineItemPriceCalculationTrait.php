@@ -61,6 +61,13 @@ trait LineItemPriceCalculationTrait
         return ['grossPrice' => $grossPrice, 'vatAmount' => $grossPrice * ($vatRate / (100 + $vatRate))];
     }
     /**
+     * A string keeps its decimals through json_encode at any serialize_precision; a rate keeps two in every currency.
+     */
+    protected function formatVatRate(float $rate): string
+    {
+        return number_format($rate, 2, '.', '');
+    }
+    /**
      * Reshape a line whose gross total is below zero into a Mollie discount line.
      *
      * Mollie rejects discount lines with a positive unitPrice, and validates vatAmount against vatRate, so a
@@ -84,7 +91,7 @@ trait LineItemPriceCalculationTrait
         unset($mollie_order_item['discountAmount']);
         $mollie_order_item['unitPrice']['value'] = $this->dataHelper->formatCurrencyValue($unitValue, $currency);
         $mollie_order_item['totalAmount']['value'] = $this->dataHelper->formatCurrencyValue($unitValue * $quantity, $currency);
-        $mollie_order_item['vatRate'] = 0;
+        $mollie_order_item['vatRate'] = $this->formatVatRate(0.0);
         $mollie_order_item['vatAmount']['value'] = $this->dataHelper->formatCurrencyValue(0, $currency);
         return $mollie_order_item;
     }

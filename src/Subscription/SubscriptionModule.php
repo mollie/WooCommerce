@@ -7,6 +7,7 @@ namespace Mollie\WooCommerce\Subscription;
 use DateTime;
 use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
 use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 use Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
@@ -14,7 +15,7 @@ use Mollie\WooCommerce\Shared\SharedDataDictionary;
 use Mollie\Psr\Container\ContainerInterface;
 use Mollie\Psr\Log\LoggerInterface as Logger;
 use Mollie\Psr\Log\LogLevel;
-class SubscriptionModule implements ExecutableModule
+class SubscriptionModule implements ServiceModule, ExecutableModule
 {
     use ModuleClassNameIdTrait;
     /**
@@ -29,6 +30,14 @@ class SubscriptionModule implements ExecutableModule
      * @var mixed
      */
     protected $settingsHelper;
+    public function services(): array
+    {
+        static $services;
+        if ($services === null) {
+            $services = require_once __DIR__ . '/inc/services.php';
+        }
+        return $services();
+    }
     public function run(ContainerInterface $container): bool
     {
         $this->logger = $container->get(Logger::class);

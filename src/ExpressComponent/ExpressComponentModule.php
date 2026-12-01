@@ -6,6 +6,8 @@ namespace Mollie\WooCommerce\ExpressComponent;
 use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
 use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
 use Mollie\Inpsyde\Modularity\Module\ServiceModule;
+use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\GooglePayListingBlocksType;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
 use Mollie\WooCommerce\ExpressComponent\Entry\ExpressAssets;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\CartFactsBuilder;
@@ -39,6 +41,12 @@ class ExpressComponentModule implements ServiceModule, ExecutableModule
             $owned[$surface] ??= self::owns($container, $surface);
             return $owned[$surface];
         }, 10, 2);
+        // Google Pay has no blocks payment method; WooCommerce would call its gateway classic-only.
+        add_action('woocommerce_blocks_payment_method_type_registration', static function (PaymentMethodRegistry $registry): void {
+            if (!$registry->is_registered(GooglePayListingBlocksType::GATEWAY_ID)) {
+                $registry->register(new GooglePayListingBlocksType());
+            }
+        });
         add_action('rest_api_init', static function () use ($container): void {
             $routes = $container->get(ExpressRoutes::class);
             assert($routes instanceof ExpressRoutes);

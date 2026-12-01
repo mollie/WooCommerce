@@ -1,7 +1,6 @@
 <?php
 
-declare(strict_types=1);
-
+declare (strict_types=1);
 namespace Mollie\WooCommerce\Payment\Rules;
 
 /**
@@ -19,7 +18,6 @@ final class PaymentOfOrder
         if ($orderId <= 0) {
             return [];
         }
-
-        return array_keys($metadataOrderIds, $orderId, true);
+        return array_keys($metadataOrderIds, $orderId, \true);
     }
 }

@@ -1,7 +1,6 @@
 <?php
 
-declare(strict_types=1);
-
+declare (strict_types=1);
 namespace Mollie\WooCommerce\Payment\Rules;
 
 /**
@@ -12,7 +11,6 @@ final class PreviousAttemptGuards
 {
     public const RESOURCE_PAYMENT = 'payment';
     public const RESOURCE_ORDER = 'order';
-
     // The earlier attempt took the money: apply it, never start another.
     public const APPLY = 'apply';
     // Still open and cancellable: cancel it, then start a new payment.
@@ -23,20 +21,10 @@ final class PreviousAttemptGuards
     public const REUSE = 'reuse';
     // Mollie could not be read: the state is not known, so nothing new is started.
     public const UNKNOWN = 'unknown';
-
     // The status for an attempt Mollie does not know (answers 404): nothing to apply or cancel.
     public const NOT_FOUND = 'not_found';
-
-    private const MONEY_TAKEN = [
-        self::RESOURCE_PAYMENT => ['paid', 'authorized'],
-        self::RESOURCE_ORDER => ['paid', 'authorized', 'shipping', 'completed'],
-    ];
-
-    private const FINISHED_UNPAID = [
-        self::RESOURCE_PAYMENT => ['canceled', 'expired', 'failed'],
-        self::RESOURCE_ORDER => ['canceled', 'expired'],
-    ];
-
+    private const MONEY_TAKEN = [self::RESOURCE_PAYMENT => ['paid', 'authorized'], self::RESOURCE_ORDER => ['paid', 'authorized', 'shipping', 'completed']];
+    private const FINISHED_UNPAID = [self::RESOURCE_PAYMENT => ['canceled', 'expired', 'failed'], self::RESOURCE_ORDER => ['canceled', 'expired']];
     /**
      * @param string $status The attempt's status at Mollie, '' when it could not be read, NOT_FOUND when Mollie does not know it.
      */
@@ -48,16 +36,15 @@ final class PreviousAttemptGuards
         if ($status === self::NOT_FOUND) {
             return self::START_NEW;
         }
-        if (in_array($status, self::MONEY_TAKEN[$resource] ?? [], true)) {
+        if (in_array($status, self::MONEY_TAKEN[$resource] ?? [], \true)) {
             return self::APPLY;
         }
-        if (in_array($status, self::FINISHED_UNPAID[$resource] ?? [], true)) {
+        if (in_array($status, self::FINISHED_UNPAID[$resource] ?? [], \true)) {
             return self::START_NEW;
         }
         if ($resource === self::RESOURCE_ORDER) {
             return $status === 'created' ? self::CANCEL : self::REUSE;
         }
-
         return $cancelable ? self::CANCEL : self::REUSE;
     }
 }

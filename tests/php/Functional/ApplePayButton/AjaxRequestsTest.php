@@ -220,12 +220,7 @@ class AjaxRequestsTest extends TestCase
         $expected = [
             'errors' => [
                 [
-                    "code" => 'shipping Contact Invalid',
-                    "contactField" => 'postalCode',
-                    "message" => "Missing postalCode",
-                ],
-                [
-                    "code" => 'shipping Contact Invalid',
+                    "code" => 'shippingContactInvalid',
                     "contactField" => 'countryCode',
                     "message" => "Missing countryCode",
                 ],

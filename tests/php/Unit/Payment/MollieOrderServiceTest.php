@@ -8,10 +8,11 @@ use Mockery;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderFactsBuilder;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderWriter;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressPaymentDescription;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
 use Mollie\WooCommerce\Log\EventLog;
-use Mollie\WooCommerce\Payment\MollieObject;
 use Mollie\WooCommerce\Payment\MollieOrderService;
+use Mollie\WooCommerce\Payment\MolliePayment;
 use Mollie\WooCommerce\Payment\OrderLock;
 use Mollie\WooCommerce\Payment\ProcessRecordStore;
 use Mollie\WooCommerce\Payment\PaymentFactory;
@@ -79,7 +80,8 @@ class MollieOrderServiceTest extends TestCase
             [],
             static function (): array {
                 return [];
-            }
+            },
+            new ExpressPaymentDescription(new ProcessRecordStore())
         );
     }
 
@@ -95,9 +97,9 @@ class MollieOrderServiceTest extends TestCase
         $payment->resource = 'payment';
         $payment->redirectUrl = $redirectUrl;
 
-        $mollieObject = Mockery::mock(MollieObject::class);
+        $mollieObject = Mockery::mock(MolliePayment::class);
         $mollieObject->shouldReceive('data')->andReturn(null);
-        $mollieObject->shouldReceive('getPaymentObject')->andReturn($payment);
+        $mollieObject->shouldReceive('fetchPaymentObject')->andReturn($payment);
 
         $this->paymentFactory
             ->shouldReceive('getPaymentObject')

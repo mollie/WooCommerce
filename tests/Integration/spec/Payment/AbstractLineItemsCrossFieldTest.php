@@ -8,7 +8,9 @@ use Mockery;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerceTests\Integration\IntegrationMockedTestCase;
 use WC_Order;
+use WC_Order_Item_Fee;
 use WC_Order_Item_Product;
+use WC_Order_Item_Shipping;
 use WC_Product_Simple;
 use WC_Tax;
 
@@ -352,6 +354,267 @@ abstract class AbstractLineItemsCrossFieldTest extends IntegrationMockedTestCase
         $this->assertOrderReconciles($lines, $order, 'EUR');
     }
 
+    /**
+     * @scenario the VAT rate of every line reaches the request with at most two decimals (PIWOO-955)
+     *   Given a product taxed at 19.01 % and a shipping line taxed at 7 %
+     *   When the builder produces the Mollie line items and they are JSON-encoded at the given precision
+     *   Then every line's vatRate encodes with at most two decimals, never as a long float expansion
+     *
+     * @test
+     * @dataProvider serializePrecisions
+     * @group REQ-300
+     * @group REQ-568
+     */
+    public function test_vat_rate_is_encoded_with_at_most_two_decimals(string $serializePrecision): void
+    {
+        $originalPrecision = (string) ini_get('serialize_precision');
+        $taxClass = $this->create_tax_class_with_rate('PIWOO 955 Rate', '19.0100');
+        $rateId = $taxClass['rateId'];
+        $productId = 0;
+        $order = null;
+
+        try {
+            // Given
+            $product = $this->create_product('PIWOO-955 Product', '100.00', 'taxable', $taxClass['slug']);
+            $productId = $product->get_id();
+
+            $order = wc_create_order(['customer_id' => $this->customer_id]);
+            $order->set_currency('EUR');
+            $order->set_payment_method('mollie_wc_gateway_creditcard');
+
+            $item = new WC_Order_Item_Product();
+            $item->set_product($product);
+            $item->set_quantity(1);
+            $item->set_subtotal(100.00);
+            $item->set_total(100.00);
+            $item->set_taxes(['subtotal' => [$rateId => 19.01], 'total' => [$rateId => 19.01]]);
+            $order->add_item($item);
+
+            $shipping = new WC_Order_Item_Shipping();
+            $shipping->set_method_title('Flat rate');
+            $shipping->set_total('10.00');
+            $shipping->set_taxes(['total' => [$rateId => 0.70]]);
+            $order->add_item($shipping);
+
+            $order->calculate_totals(false);
+            $order->save();
+
+            // When
+            $lines = $this->buildLines($order);
+            ini_set('serialize_precision', $serializePrecision);
+            $encoded = [];
+            foreach ($lines as $line) {
+                $encoded[] = [$line['type'] ?? '?', json_encode($line['vatRate'])];
+            }
+            ini_set('serialize_precision', $originalPrecision);
+
+            // Then
+            $byType = array_column($lines, 'vatRate', 'type');
+            self::assertEqualsWithDelta(19.01, (float) ($byType['physical'] ?? 0), 1e-9, 'Setup: product line at 19.01 %.');
+            self::assertEqualsWithDelta(7.0, (float) ($byType['shipping_fee'] ?? 0), 1e-9, 'Setup: shipping line at 7 %.');
+            foreach ($encoded as [$type, $json]) {
+                self::assertRegExp(
+                    '/^"?-?\d+(\.\d{1,2})?"?$/',
+                    (string) $json,
+                    sprintf('vatRate of the %s line encodes as %s at serialize_precision=%s.', $type, $json, $serializePrecision)
+                );
+            }
+        } finally {
+            ini_set('serialize_precision', $originalPrecision);
+            if ($order instanceof WC_Order) {
+                $order->delete(true);
+            }
+            if ($productId) {
+                wp_delete_post($productId, true);
+            }
+            $this->delete_tax_class_with_rate($taxClass);
+        }
+    }
+
+    /**
+     * @scenario every line's VAT rate is a two-decimal string equal to the rate the line was computed with (PIWOO-955)
+     *   Given an EUR order with a product taxed at 19.01 %, shipping taxed at 7 %, a fee taxed at 19.01 %,
+     *         a second item pushed below zero and an order total one cent above the lines
+     *   When the builder produces the Mollie line items
+     *   Then the product, shipping, fee, discount and rounding lines each carry vatRate as a string with two
+     *        decimals: "19.01", "7.00", "19.01", "0.00" and "0.00"
+     *
+     * @test
+     * @group REQ-568
+     */
+    public function test_every_vat_rate_is_a_two_decimal_string(): void
+    {
+        $taxClass = $this->create_tax_class_with_rate('PIWOO 955 Lines', '19.0100');
+        $productIds = [];
+        $order = null;
+
+        try {
+            // Given
+            update_option('woocommerce_price_num_decimals', 2);
+            $taxed = $this->create_product('PIWOO-955 Taxed', '100.00', 'taxable', $taxClass['slug']);
+            $belowZero = $this->create_product('PIWOO-955 Below zero', '10.00', 'none', '');
+            $productIds = [$taxed->get_id(), $belowZero->get_id()];
+
+            $order = wc_create_order(['customer_id' => $this->customer_id]);
+            $order->set_currency('EUR');
+            $order->set_payment_method('mollie_wc_gateway_creditcard');
+
+            $item = new WC_Order_Item_Product();
+            $item->set_product($taxed);
+            $item->set_quantity(1);
+            $item->set_subtotal(100.00);
+            $item->set_total(100.00);
+            $item->set_taxes(['subtotal' => [$taxClass['rateId'] => 19.01], 'total' => [$taxClass['rateId'] => 19.01]]);
+            $order->add_item($item);
+
+            $discounted = new WC_Order_Item_Product();
+            $discounted->set_product($belowZero);
+            $discounted->set_quantity(1);
+            $discounted->set_subtotal(10.00);
+            $discounted->set_total(-10.00);
+            $order->add_item($discounted);
+
+            $shipping = new WC_Order_Item_Shipping();
+            $shipping->set_method_title('Flat rate');
+            $shipping->set_total('10.00');
+            $shipping->set_taxes(['total' => [$taxClass['rateId'] => 0.70]]);
+            $order->add_item($shipping);
+
+            $fee = new WC_Order_Item_Fee();
+            $fee->set_name('PIWOO-955 Fee');
+            $fee->set_tax_status('taxable');
+            $fee->set_tax_class($taxClass['slug']);
+            $fee->set_total('100.00');
+            $fee->set_taxes(['total' => [$taxClass['rateId'] => 19.01]]);
+            $order->add_item($fee);
+
+            $order->calculate_totals(false);
+            $order->set_total((float) $order->get_total() + 0.01);
+            $order->save();
+
+            // When
+            $lines = $this->buildLines($order);
+
+            // Then
+            $expected = [
+                'PIWOO-955 Taxed' => '19.01',
+                'PIWOO-955 Below zero' => '0.00',
+                'Flat rate' => '7.00',
+                'PIWOO-955 Fee' => '19.01',
+                __('Rounding difference', 'mollie-payments-for-woocommerce') => '0.00',
+            ];
+            $byName = [];
+            foreach ($lines as $line) {
+                $byName[(string) ($line['description'] ?? $line['name'] ?? '')] = $line['vatRate'];
+            }
+            self::assertEqualsCanonicalizing(
+                array_keys($expected),
+                array_keys($byName),
+                'Setup: product, discount, shipping, fee and rounding lines must all be built.'
+            );
+            foreach ($expected as $name => $rate) {
+                self::assertSame($rate, $byName[$name], sprintf('vatRate of the "%s" line.', $name));
+            }
+        } finally {
+            if ($order instanceof WC_Order) {
+                $order->delete(true);
+            }
+            foreach ($productIds as $productId) {
+                wp_delete_post($productId, true);
+            }
+            $this->delete_tax_class_with_rate($taxClass);
+        }
+    }
+
+    /**
+     * @scenario the VAT rate keeps two decimals in a zero-decimal currency (PIWOO-955)
+     *   Given a JPY order with a product taxed at 19.01 % and a fee taxed at 10 %
+     *   When the builder produces the Mollie line items
+     *   Then the product's vatRate is "19.01" and the fee's is "10.00", while every amount has no decimals
+     *
+     * @test
+     * @group REQ-568
+     */
+    public function test_vat_rate_keeps_two_decimals_in_zero_decimal_currency(): void
+    {
+        $productClass = $this->create_tax_class_with_rate('PIWOO 955 JPY product', '19.0100');
+        $feeClass = $this->create_tax_class_with_rate('PIWOO 955 JPY fee', '10.0000');
+        $productId = 0;
+        $order = null;
+
+        try {
+            // Given
+            update_option('woocommerce_price_num_decimals', 2);
+            $product = $this->create_product('PIWOO-955 JPY', '10000', 'taxable', $productClass['slug']);
+            $productId = $product->get_id();
+
+            $order = wc_create_order(['customer_id' => $this->customer_id]);
+            $order->set_currency('JPY');
+            $order->set_payment_method('mollie_wc_gateway_creditcard');
+
+            $item = new WC_Order_Item_Product();
+            $item->set_product($product);
+            $item->set_quantity(1);
+            $item->set_subtotal(10000);
+            $item->set_total(10000);
+            $item->set_taxes(['subtotal' => [$productClass['rateId'] => 1901], 'total' => [$productClass['rateId'] => 1901]]);
+            $order->add_item($item);
+
+            $fee = new WC_Order_Item_Fee();
+            $fee->set_name('PIWOO-955 JPY Fee');
+            $fee->set_tax_status('taxable');
+            $fee->set_tax_class($feeClass['slug']);
+            $fee->set_total('1000');
+            $fee->set_taxes(['total' => [$feeClass['rateId'] => 100]]);
+            $order->add_item($fee);
+
+            $order->calculate_totals(false);
+            $order->save();
+
+            // When
+            $lines = $this->buildLines($order);
+
+            // Then
+            $byName = [];
+            foreach ($lines as $line) {
+                $byName[(string) ($line['description'] ?? $line['name'] ?? '')] = $line;
+            }
+            self::assertArrayHasKey('PIWOO-955 JPY', $byName, 'Setup: the product line must be built.');
+            self::assertArrayHasKey('PIWOO-955 JPY Fee', $byName, 'Setup: the fee line must be built.');
+            self::assertSame('19.01', $byName['PIWOO-955 JPY']['vatRate']);
+            self::assertSame('10.00', $byName['PIWOO-955 JPY Fee']['vatRate']);
+            foreach ($byName as $name => $line) {
+                foreach (['unitPrice', 'totalAmount', 'vatAmount'] as $field) {
+                    self::assertStringNotContainsString(
+                        '.',
+                        (string) $line[$field]['value'],
+                        "JPY {$field} of the \"{$name}\" line must be a whole number."
+                    );
+                }
+            }
+        } finally {
+            if ($order instanceof WC_Order) {
+                $order->delete(true);
+            }
+            if ($productId) {
+                wp_delete_post($productId, true);
+            }
+            $this->delete_tax_class_with_rate($feeClass);
+            $this->delete_tax_class_with_rate($productClass);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function serializePrecisions(): array
+    {
+        return [
+            'PHP default precision' => ['-1'],
+            'precision pinned to 17 digits' => ['17'],
+        ];
+    }
+
     // --- helpers -----------------------------------------------------------------------------------
 
     /**
@@ -482,6 +745,49 @@ abstract class AbstractLineItemsCrossFieldTest extends IntegrationMockedTestCase
         $order->save();
 
         return $order;
+    }
+
+    /**
+     * A tax class holding one rate that applies everywhere; delete it with delete_tax_class_with_rate().
+     *
+     * @return array{slug: string, rateId: int}
+     */
+    private function create_tax_class_with_rate(string $name, string $rate): array
+    {
+        $taxClass = WC_Tax::create_tax_class($name);
+        self::assertIsArray($taxClass, "Setup: the tax class {$name} must be created.");
+        $rateId = WC_Tax::_insert_tax_rate([
+            'tax_rate_country' => '',
+            'tax_rate' => $rate,
+            'tax_rate_name' => $name,
+            'tax_rate_priority' => 1,
+            'tax_rate_shipping' => 0,
+            'tax_rate_class' => $taxClass['slug'],
+        ]);
+
+        return ['slug' => (string) $taxClass['slug'], 'rateId' => (int) $rateId];
+    }
+
+    /**
+     * @param array{slug: string, rateId: int} $taxClass
+     */
+    private function delete_tax_class_with_rate(array $taxClass): void
+    {
+        WC_Tax::_delete_tax_rate($taxClass['rateId']);
+        WC_Tax::delete_tax_class_by('slug', $taxClass['slug']);
+    }
+
+    private function create_product(string $name, string $price, string $taxStatus, string $taxClass): WC_Product_Simple
+    {
+        $product = new WC_Product_Simple();
+        $product->set_name($name);
+        $product->set_regular_price($price);
+        $product->set_tax_status($taxStatus);
+        $product->set_tax_class($taxClass);
+        $product->set_status('publish');
+        $product->save();
+
+        return $product;
     }
 
     protected function makeDataMock(): Data

@@ -15,22 +15,26 @@ final class ProcessRecord
 
     private const CANCELLERS = ['cleanup', 'merchant', 'webhook'];
 
-    private const SECTIONS = ['version', 'processed', 'open', 'cancelledBy'];
+    private const SECTIONS = ['version', 'processed', 'open', 'cancelledBy', 'attempts', 'inFlight'];
 
     /**
      * @param list<string> $processed "<mollie id>[:<status>]"
      * @param list<array{question: string, mollieId: string}> $open
+     * @param list<array{command: string, count: int}> $attempts How many times we sent each command.
+     * @param list<array{command: string, attempt: int}> $inFlight Commands we sent whose outcome is not known yet.
      */
     private function __construct(
         private array $processed,
         private array $open,
-        private ?string $cancelledBy
+        private ?string $cancelledBy,
+        private array $attempts,
+        private array $inFlight
     ) {
     }
 
     public static function empty(): self
     {
-        return new self([], [], null);
+        return new self([], [], null, [], []);
     }
 
     /**
@@ -60,11 +64,17 @@ final class ProcessRecord
             throw new InvalidArgumentException(sprintf('The process record has no section "%s".', implode('", "', $unknown)));
         }
 
-        return new self(self::processedFrom($stored), self::openFrom($stored), self::cancelledByFrom($stored));
+        return new self(
+            self::processedFrom($stored),
+            self::openFrom($stored),
+            self::cancelledByFrom($stored),
+            self::commandsFrom($stored, 'attempts', 'count'),
+            self::commandsFrom($stored, 'inFlight', 'attempt')
+        );
     }
 
     /**
-     * @return array{version: int, processed: list<string>, open: list<array<string, string>>, cancelledBy: ?string}
+     * @return array{version: int, processed: list<string>, open: list<array<string, string>>, cancelledBy: ?string, attempts: list<array{command: string, count: int}>, inFlight: list<array{command: string, attempt: int}>}
      */
     public function toArray(): array
     {
@@ -73,7 +83,52 @@ final class ProcessRecord
             'processed' => $this->processed,
             'open' => $this->open,
             'cancelledBy' => $this->cancelledBy,
+            'attempts' => $this->attempts,
+            'inFlight' => $this->inFlight,
         ];
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    public function withAttempts(string $command, int $count): self
+    {
+        $copy = clone $this;
+        $copy->attempts = self::withCommand($this->attempts, $command, 'count', $count);
+
+        return $copy;
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    public function withInFlight(string $command, int $attempt): self
+    {
+        $copy = clone $this;
+        $copy->inFlight = self::withCommand($this->inFlight, $command, 'attempt', $attempt);
+
+        return $copy;
+    }
+
+    public function withoutInFlight(string $command): self
+    {
+        $copy = clone $this;
+        $copy->inFlight = self::withoutCommand($this->inFlight, $command);
+
+        return $copy;
+    }
+
+    public function attempts(string $command): int
+    {
+        return self::numberOf($this->attempts, $command, 'count') ?? 0;
+    }
+
+    /**
+     * The attempt of the command whose outcome is not known yet; null when none is.
+     */
+    public function inFlight(string $command): ?int
+    {
+        return self::numberOf($this->inFlight, $command, 'attempt');
     }
 
     /**
@@ -143,6 +198,20 @@ final class ProcessRecord
     }
 
     /**
+     * Whether the question is open for any Mollie id.
+     */
+    public function hasOpen(string $question): bool
+    {
+        foreach ($this->open as $entry) {
+            if ($entry['question'] === $question) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param array<mixed> $stored
      * @return list<string>
      */
@@ -204,6 +273,68 @@ final class ProcessRecord
         }
 
         return $list;
+    }
+
+    /**
+     * @param array<mixed> $stored
+     * @return list<array<string, string|int>>
+     */
+    private static function commandsFrom(array $stored, string $section, string $field): array
+    {
+        $entries = [];
+        foreach (self::listOf($stored, $section) as $entry) {
+            if (!is_array($entry) || array_diff(array_keys($entry), ['command', $field]) !== []) {
+                throw new InvalidArgumentException(sprintf('An entry of %s holds a command and its %s only.', $section, $field));
+            }
+            self::assertCommand($entry['command'] ?? null, $entry[$field] ?? null);
+            $entries[] = ['command' => $entry['command'], $field => $entry[$field]];
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @param list<array<string, string|int>> $entries
+     * @return list<array<string, string|int>>
+     * @throws InvalidArgumentException
+     */
+    private static function withCommand(array $entries, string $command, string $field, int $number): array
+    {
+        self::assertCommand($command, $number);
+        $entries = self::withoutCommand($entries, $command);
+        $entries[] = ['command' => $command, $field => $number];
+
+        return $entries;
+    }
+
+    /**
+     * @param list<array<string, string|int>> $entries
+     * @return list<array<string, string|int>>
+     */
+    private static function withoutCommand(array $entries, string $command): array
+    {
+        return array_values(array_filter($entries, static fn (array $entry): bool => $entry['command'] !== $command));
+    }
+
+    /**
+     * @param list<array<string, string|int>> $entries
+     */
+    private static function numberOf(array $entries, string $command, string $field): ?int
+    {
+        foreach ($entries as $entry) {
+            if ($entry['command'] === $command) {
+                return (int) $entry[$field];
+            }
+        }
+
+        return null;
+    }
+
+    private static function assertCommand(mixed $command, mixed $number): void
+    {
+        if (!self::isText($command) || !is_int($number) || $number < 1) {
+            throw new InvalidArgumentException('A command entry names the command and a number from 1.');
+        }
     }
 
     private static function assertCanceller(mixed $cancelledBy): void

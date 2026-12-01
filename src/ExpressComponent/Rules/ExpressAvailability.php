@@ -71,11 +71,6 @@ final class ExpressAvailability
         ) {
             return ExpressAvailabilityResult::unavailable('tax_depends_on_address');
         }
-        $total = $cart->total();
-        if ($total !== null && $total->minorUnits() <= 0) {
-            return ExpressAvailabilityResult::unavailable('nothing_to_pay');
-        }
-
         return ExpressAvailabilityResult::available();
     }
 }

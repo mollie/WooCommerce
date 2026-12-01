@@ -26,6 +26,9 @@ namespace Mollie\WooCommerceTests\Integration\Common\FakeMollie;
  */
 final class FakeMollieApi
 {
+    /** A failNext() status: the transport answers with a WP_Error instead of an HTTP response. */
+    public const NO_RESPONSE = 0;
+
     public const SESSION_LIFETIME_SECONDS = 900;
 
     private FakeMollieStore $store;
@@ -91,8 +94,15 @@ final class FakeMollieApi
 
         foreach ($state['failures'] as $index => $failure) {
             if ($failure['method'] === $request['method'] && strpos($request['path'], $failure['path']) === 0) {
+                if (($failure['skip'] ?? 0) > 0) {
+                    $state['failures'][$index]['skip'] = $failure['skip'] - 1;
+                    break;
+                }
                 unset($state['failures'][$index]);
                 $state['failures'] = array_values($state['failures']);
+                if ($failure['status'] === self::NO_RESPONSE) {
+                    return ['status' => self::NO_RESPONSE, 'body' => null];
+                }
 
                 return $this->problem($failure['status'], $failure['title'], $failure['detail'], $failure['field']);
             }
@@ -202,6 +212,30 @@ final class FakeMollieApi
             return isset($state['customers'][$m[1]])
                 ? ['status' => 200, 'body' => $this->customerResource($state['customers'][$m[1]])]
                 : $this->problem(404, 'Not Found', 'No customer exists with token ' . $m[1] . '.');
+        }
+        if ($method === 'GET' && preg_match('#^customers/(cst_[^/]+)/payments(\?.*)?$#', $path, $m)) {
+            if (!isset($state['customers'][$m[1]])) {
+                return $this->problem(404, 'Not Found', 'No customer exists with token ' . $m[1] . '.');
+            }
+            // Newest first, as Mollie lists them; a page starts at `from` and holds `limit` payments (50 unless asked, 250 at most).
+            $ofCustomer = array_values(array_reverse(array_filter($state['payments'], static function (array $payment) use ($m): bool {
+                return ($payment['customerId'] ?? null) === $m[1];
+            })));
+            $limit = max(1, min(250, (int) ($request['query']['limit'] ?? 50)));
+            $from = (string) ($request['query']['from'] ?? '');
+            $start = $from === '' ? 0 : array_search($from, array_column($ofCustomer, 'id'), true);
+            if ($start === false) {
+                return $this->problem(400, 'Bad Request', 'Invalid cursor value', 'from');
+            }
+            $next = $ofCustomer[$start + $limit]['id'] ?? null;
+
+            return ['status' => 200, 'body' => $this->collection(
+                'payments',
+                array_map(function (array $payment) use ($state): array {
+                    return $this->paymentResource($state, $payment);
+                }, array_slice($ofCustomer, $start, $limit)),
+                $next === null ? null : 'https://api.mollie.com/v2/customers/' . $m[1] . '/payments?from=' . $next . '&limit=' . $limit
+            )];
         }
         if (preg_match('#^customers/(cst_[^/]+)/mandates$#', $path, $m)) {
             if (!isset($state['customers'][$m[1]])) {
@@ -650,6 +684,34 @@ final class FakeMollieApi
     }
 
     /**
+     * A customer's payment history: $count payments like seedPayment() makes, oldest first, stored in one write.
+     *
+     * @param array<string, mixed> $fields As for seedPayment(), without id.
+     */
+    public function seedPayments(int $count, array $fields): void
+    {
+        if (!isset($fields['amount']['value'], $fields['amount']['currency'])) {
+            throw new \InvalidArgumentException('A seeded payment needs an amount.');
+        }
+        $state = $this->state();
+        $createdAt = gmdate('c', $this->now($state));
+        for ($seeded = 0; $seeded < $count; $seeded++) {
+            $payment = array_merge([
+                'mode' => 'live',
+                'method' => 'ideal',
+                'status' => 'paid',
+                'description' => 'Seeded payment',
+                'metadata' => null,
+                'redirectUrl' => null,
+                'webhookUrl' => 'https://shop.example/wp-json/mollie/v1/webhook',
+                'createdAt' => $createdAt,
+            ], $fields, ['id' => 'tr_fake' . $this->nextSequence($state)]);
+            $state['payments'][$payment['id']] = $payment;
+        }
+        $this->store->save($state);
+    }
+
+    /**
      * An order the plugin created at checkout through the Orders API, with its one payment.
      *
      * @param array<string, mixed> $fields amount is required; id, mode (live), status (created),
@@ -826,9 +888,11 @@ final class FakeMollieApi
     }
 
     /**
-     * Makes the next matching call fail once: an outage (500), a rate limit (429), a rejection.
+     * Makes the next matching call fail once: an outage (500), a rate limit (429), a rejection, or
+     * no response at all (NO_RESPONSE: a timeout, DNS or TLS failure). With $skip, that many matching
+     * calls are answered normally first.
      */
-    public function failNext(string $method, string $pathPrefix, int $status, string $detail = 'Simulated failure.', ?string $field = null): void
+    public function failNext(string $method, string $pathPrefix, int $status, string $detail = 'Simulated failure.', ?string $field = null, int $skip = 0): void
     {
         $titles = [400 => 'Bad Request', 422 => 'Unprocessable Entity', 429 => 'Too Many Requests', 500 => 'Internal Server Error', 503 => 'Service Unavailable'];
         $state = $this->state();
@@ -839,6 +903,7 @@ final class FakeMollieApi
             'title' => $titles[$status] ?? 'Error',
             'detail' => $detail,
             'field' => $field,
+            'skip' => $skip,
         ];
         $this->store->save($state);
     }
@@ -1165,7 +1230,7 @@ final class FakeMollieApi
      * @param array<int, array<string, mixed>> $items
      * @return array<string, mixed>
      */
-    private function collection(string $name, array $items): array
+    private function collection(string $name, array $items, ?string $nextHref = null): array
     {
         return [
             'count' => count($items),
@@ -1173,7 +1238,7 @@ final class FakeMollieApi
             '_links' => [
                 'self' => ['href' => 'https://api.mollie.com/v2/' . $name, 'type' => 'application/hal+json'],
                 'previous' => null,
-                'next' => null,
+                'next' => $nextHref === null ? null : ['href' => $nextHref, 'type' => 'application/hal+json'],
             ],
         ];
     }

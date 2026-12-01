@@ -11,7 +11,9 @@ use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\MollieApiClient;
 use Mollie\Api\Resources\Order as MollieApiOrder;
 use Mollie\Api\Resources\Payment as MollieApiPayment;
+use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Payment\MollieOrder;
+use Mollie\WooCommerce\Payment\MollieOrderService;
 use Mollie\WooCommerce\Payment\MolliePayment;
 use Mollie\WooCommerce\Payment\PaymentCheckoutRedirectService;
 use Mollie\WooCommerce\Payment\PaymentFactory;
@@ -21,6 +23,7 @@ use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerceTests\Functional\HelperMocks;
 use Mollie\WooCommerceTests\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use ReflectionMethod;
 
 /**
@@ -36,6 +39,8 @@ class PaymentProcessorTest extends TestCase
     private $paymentEndpointMock;
     /** @var Mockery\MockInterface&LoggerInterface */
     private $logger;
+    /** @var MollieOrderService&\Mockery\MockInterface */
+    private $mollieOrderService;
 
     protected function setUp(): void
     {
@@ -48,6 +53,8 @@ class PaymentProcessorTest extends TestCase
         $this->apiClientMock = $this->createMock(MollieApiClient::class);
         $this->apiClientMock->orders = $this->orderEndpointMock;
         $this->apiClientMock->payments = $this->paymentEndpointMock;
+
+        $this->mollieOrderService = Mockery::mock(MollieOrderService::class);
 
         $this->logger = Mockery::mock(LoggerInterface::class);
         $this->logger->shouldReceive('debug')->withAnyArgs()->andReturnNull()->byDefault();
@@ -68,7 +75,9 @@ class PaymentProcessorTest extends TestCase
             $this->helperMocks->settingsHelper(),
             $this->helperMocks->pluginId(),
             $this->createMock(PaymentCheckoutRedirectService::class),
-            []
+            [],
+            $this->mollieOrderService,
+            new EventLog(new NullLogger())
         );
     }
 
@@ -114,6 +123,7 @@ class PaymentProcessorTest extends TestCase
     {
         $molliePayment = Mockery::mock(MollieApiPayment::class);
         $molliePayment->isCancelable = false;
+        $molliePayment->status = 'open';
         $molliePayment->shouldReceive('isCanceled')->andReturn(false);
         $molliePayment->shouldReceive('isPaid')->andReturn(false);
         $molliePayment->shouldReceive('isExpired')->andReturn(false);
@@ -140,6 +150,7 @@ class PaymentProcessorTest extends TestCase
         $mollieOrderId = 'ord_abc123';
 
         $mollieOrder = Mockery::mock(MollieApiOrder::class);
+        $mollieOrder->status = 'created';
         $mollieOrder->shouldReceive('isCanceled')->andReturn(false);
         $mollieOrder->shouldReceive('isCreated')->andReturn(true);
         $mollieOrder->shouldReceive('cancel')->once();
@@ -178,6 +189,7 @@ class PaymentProcessorTest extends TestCase
 
         $molliePayment = Mockery::mock(MollieApiPayment::class);
         $molliePayment->isCancelable = true;
+        $molliePayment->status = 'open';
         $molliePayment->shouldReceive('isCanceled')->andReturn(false);
         $molliePayment->shouldReceive('isPaid')->andReturn(false);
         $molliePayment->shouldReceive('isAuthorized')->andReturn(false);
@@ -209,9 +221,9 @@ class PaymentProcessorTest extends TestCase
     /**
      * @test
      * @scenario A terminal previous payment is not cancelled
-     *   Given a previous Mollie payment/order already in a terminal state (paid, authorized, canceled, expired, failed)
+     *   Given a previous Mollie order already in a terminal state (canceled)
      *   When cancelExistingMolliePaymentIfPending() runs
-     *   Then it does not call the cancel endpoint, logs the status at debug, and proceeds to create a new payment
+     *   Then it does not call the cancel endpoint and proceeds to create a new payment
      */
     public function test_skips_cancel_when_previous_payment_in_terminal_state(): void
     {
@@ -219,6 +231,7 @@ class PaymentProcessorTest extends TestCase
         $mollieOrderId = 'ord_terminal';
 
         $mollieOrder = Mockery::mock(MollieApiOrder::class);
+        $mollieOrder->status = 'canceled';
         $mollieOrder->shouldReceive('isCanceled')->andReturn(true);
         $mollieOrder->shouldReceive('cancel')->never();
 
@@ -227,12 +240,10 @@ class PaymentProcessorTest extends TestCase
         $order = $this->wcOrderWithMeta(['_mollie_order_id' => $mollieOrderId]);
         $order->shouldReceive('add_order_note')->never();
 
-        $this->logger->shouldReceive('debug')->atLeast()->once()->withAnyArgs();
-
         // When
         $this->invokeCancel($this->buildSut(), $order);
 
-        // Then — Mockery verifies cancel() never, add_order_note() never, debug logged
+        // Then — Mockery verifies cancel() never and add_order_note() never
         $this->assertTrue(true);
     }
 
@@ -242,33 +253,36 @@ class PaymentProcessorTest extends TestCase
 
     /**
      * @test
-     * @scenario An API exception during cancel is swallowed
-     *   Given the Mollie API throws ApiException during lookup or cancel
+     * @scenario A failed cancel of an open earlier attempt never blocks the new payment
+     *   Given a previous Mollie order read as created (cancellable)
+     *   And the Mollie API throws ApiException when it is cancelled
      *   When cancelExistingMolliePaymentIfPending() runs
-     *   Then it logs the exception at debug and returns without throwing, so processPayment() continues
+     *   Then it returns without throwing and without an early result, so processPayment() creates the new payment
+     *   (A failed read of the earlier attempt is a different case: it blocks the retry, see
+     *   OrderPayRetryAfterSettledPaymentTest::it_refuses_the_retry_when_the_earlier_payment_cannot_be_read.)
      */
     public function test_logs_and_does_not_throw_when_api_exception_during_cancel(): void
     {
         // Arrange
         $mollieOrderId = 'ord_fail';
-        $exception = new ApiException('Network error');
 
-        $this->orderEndpointMock->shouldReceive('get')->andThrow($exception);
+        $mollieOrder = Mockery::mock(MollieApiOrder::class);
+        $mollieOrder->status = 'created';
+        $mollieOrder->isCancelable = true;
+        $mollieOrder->shouldReceive('isCanceled')->andReturn(false);
+        $mollieOrder->shouldReceive('isCreated')->andReturn(true);
+        $mollieOrder->shouldReceive('cancel')->once()->andThrow(new ApiException('Network error'));
+
+        $this->orderEndpointMock->shouldReceive('get')->andReturn($mollieOrder);
 
         $order = $this->wcOrderWithMeta(['_mollie_order_id' => $mollieOrderId]);
         $order->shouldReceive('add_order_note')->never();
 
-        $this->logger->shouldReceive('debug')
-            ->once()
-            ->withArgs(static function (string $message) use ($exception): bool {
-                return strpos($message, $exception->getMessage()) !== false;
-            });
-
         // When — must not propagate the exception
-        $this->invokeCancel($this->buildSut(), $order);
+        $result = $this->invokeCancel($this->buildSut(), $order);
 
-        // Then — no exception + debug logged with exception message
-        $this->assertTrue(true);
+        // Then
+        $this->assertNull($result);
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -332,6 +346,8 @@ class PaymentProcessorTest extends TestCase
                 $this->helperMocks->pluginId(),
                 $this->createMock(PaymentCheckoutRedirectService::class),
                 [$gatewayId => $deprecatedGatewayHelper],
+                $this->mollieOrderService,
+                new EventLog(new NullLogger()),
             ])
             ->onlyMethods([
                 'processPaymentForMollie',
@@ -397,6 +413,8 @@ class PaymentProcessorTest extends TestCase
                 $this->helperMocks->pluginId(),
                 $this->createMock(PaymentCheckoutRedirectService::class),
                 [$gatewayId => $deprecatedGatewayHelper],
+                $this->mollieOrderService,
+                new EventLog(new NullLogger()),
             ])
             ->onlyMethods([
                 'needsSubscriptionSwitch',
@@ -445,6 +463,7 @@ class PaymentProcessorTest extends TestCase
 
         $molliePayment = Mockery::mock(MollieApiPayment::class);
         $molliePayment->isCancelable = false;
+        $molliePayment->status = 'open';
         $molliePayment->shouldReceive('isCanceled')->andReturn(false);
         $molliePayment->shouldReceive('isPaid')->andReturn(false);
         $molliePayment->shouldReceive('isExpired')->andReturn(false);
@@ -483,6 +502,7 @@ class PaymentProcessorTest extends TestCase
 
         $molliePayment = Mockery::mock(MollieApiPayment::class);
         $molliePayment->isCancelable = false;
+        $molliePayment->status = 'open';
         $molliePayment->shouldReceive('isCanceled')->andReturn(false);
         $molliePayment->shouldReceive('isPaid')->andReturn(false);
         $molliePayment->shouldReceive('isExpired')->andReturn(false);
@@ -513,7 +533,9 @@ class PaymentProcessorTest extends TestCase
             $this->helperMocks->settingsHelper(),
             $this->helperMocks->pluginId(),
             $this->createMock(PaymentCheckoutRedirectService::class),
-            []
+            [],
+            $this->mollieOrderService,
+            new EventLog(new NullLogger())
         );
 
         $result = $this->invokeCancel($sut, $order);
@@ -528,18 +550,22 @@ class PaymentProcessorTest extends TestCase
     /**
      * @test
      * @scenario A terminal tr_ payment lets a new payment proceed
-     *   Given an existing tr_ payment in a terminal state (paid, canceled, expired, or failed)
+     *   Given an existing tr_ payment in a terminal state that took no money (failed)
      *   When cancelExistingMolliePaymentIfPending() runs
      *   Then it returns null so processPayment() proceeds to create a new payment normally
      */
     public function test_proceeds_when_tr_payment_in_terminal_state(): void
     {
-        $paymentId = 'tr_paid1';
+        $paymentId = 'tr_failed1';
 
         $molliePayment = Mockery::mock(MollieApiPayment::class);
         $molliePayment->isCancelable = false;
+        $molliePayment->status = 'failed';
         $molliePayment->shouldReceive('isCanceled')->andReturn(false);
-        $molliePayment->shouldReceive('isPaid')->andReturn(true);
+        $molliePayment->shouldReceive('isPaid')->andReturn(false);
+        $molliePayment->shouldReceive('isExpired')->andReturn(false);
+        $molliePayment->shouldReceive('isFailed')->andReturn(true);
+        $molliePayment->shouldReceive('isAuthorized')->andReturn(false);
 
         $this->paymentEndpointMock->shouldReceive('get')->andReturn($molliePayment);
         $this->paymentEndpointMock->shouldReceive('cancel')->never();
@@ -707,7 +733,9 @@ class PaymentProcessorTest extends TestCase
             $this->helperMocks->settingsHelper(),
             $this->helperMocks->pluginId(),
             $this->createMock(PaymentCheckoutRedirectService::class),
-            []
+            [],
+            $this->mollieOrderService,
+            new EventLog(new NullLogger())
         );
         $sut->setGateway($this->gatewayWithId($selectedGateway));
 
@@ -776,7 +804,9 @@ class PaymentProcessorTest extends TestCase
             $settings,
             $this->helperMocks->pluginId(),
             $this->createMock(PaymentCheckoutRedirectService::class),
-            []
+            [],
+            $this->mollieOrderService,
+            new EventLog(new NullLogger())
         );
 
         $result = $this->invokeGetUserMollieCustomerId($sut, $order);

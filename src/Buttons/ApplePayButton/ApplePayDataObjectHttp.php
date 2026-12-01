@@ -262,8 +262,6 @@ class ApplePayDataObjectHttp
     protected function simplifiedAddress($contactInfo)
     {
         $required = [
-            'locality' => 'locality',
-            'postalCode' => 'postalCode',
             'countryCode' => 'countryCode',
         ];
         if (
@@ -276,8 +274,8 @@ class ApplePayDataObjectHttp
             return [];
         }
         return [
-            'city' => $contactInfo['locality'],
-            'postcode' => $contactInfo['postalCode'],
+            'city' => $contactInfo['locality'] ?? '',
+            'postcode' => $contactInfo['postalCode'] ?? '',
             'country' => strtoupper($contactInfo['countryCode']),
         ];
     }
@@ -336,9 +334,6 @@ class ApplePayDataObjectHttp
         $required = [
             'givenName' => 'name',
             'familyName' => 'name',
-            'addressLines' => 'addressLines',
-            'locality' => 'locality',
-            'postalCode' => 'postalCode',
             'countryCode' => 'countryCode',
         ];
         if (
@@ -358,9 +353,9 @@ class ApplePayDataObjectHttp
             'phone' => $data['phoneNumber'] ?? '',
             'address_1' => $data['addressLines'][0] ?? '',
             'address_2' => $data['addressLines'][1] ?? '',
-            'city' => $data['locality'],
-            'state' => $data['administrativeArea'],
-            'postcode' => $data['postalCode'],
+            'city' => $data['locality'] ?? '',
+            'state' => $data['administrativeArea'] ?? '',
+            'postcode' => $data['postalCode'] ?? '',
             'country' => strtoupper($data['countryCode']),
         ];
     }

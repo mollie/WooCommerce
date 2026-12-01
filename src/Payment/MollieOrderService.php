@@ -21,6 +21,7 @@ use Mollie\WooCommerce\Shared\Values\Money;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\WooCommerceAmount;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\Log\EventLog;
+use Mollie\WooCommerce\Payment\Rules\PaidReturn;
 use Mollie\WooCommerce\Payment\Rules\PendingPaymentHold;
 use Mollie\WooCommerce\Payment\Rules\UnlinkedPaymentMatch;
 use Mollie\WooCommerce\Payment\Rules\WebhookGuards;
@@ -140,8 +141,11 @@ class MollieOrderService
             try {
                 $this->onWebhookActionFallback($order_id, $key, $transactionID);
                 return;
-            } catch (OrderLockTimeout $timeout) {
+            } catch (OrderLockTimeout) {
                 $this->httpResponse->setHttpResponseCode(503);
+                return;
+            } catch (MollieCallFailed $failure) {
+                $this->retryLater($transactionID, $failure);
                 return;
             }
         }
@@ -169,11 +173,24 @@ class MollieOrderService
             if (!$this->doPaymentForOrder($order)) {
                 $this->httpResponse->setHttpResponseCode(400);
             }
-        } catch (OrderLockTimeout $timeout) {
+        } catch (OrderLockTimeout) {
+            // Nothing was written; Mollie retries.
             $this->httpResponse->setHttpResponseCode(503);
+            return;
+        } catch (MollieCallFailed $failure) {
+            $this->retryLater($transactionID, $failure);
             return;
         }
         // Status 200
+    }
+
+    /**
+     * Mollie could not be asked for the payment's status: nothing was written, so Mollie must deliver again.
+     */
+    private function retryLater(string $transactionId, MollieCallFailed $failure): void
+    {
+        $this->eventLog->warning('webhook.failed', ['mollie_id' => $transactionId, 'kind' => $failure->kind()]);
+        $this->httpResponse->setHttpResponseCode(503);
     }
 
     /**
@@ -215,6 +232,7 @@ class MollieOrderService
      * @param string $payment_object_id
      * @return void
      * @throws OrderLockTimeout
+     * @throws MollieCallFailed
      */
     public function onWebhookActionFallback(string $order_id, string $key, string $payment_object_id)
     {
@@ -259,8 +277,11 @@ class MollieOrderService
 
         try {
             return $this->doPaymentForOrder($order);
-        } catch (OrderLockTimeout $timeout) {
-            // Locked by another request, so not unpaid.
+        } catch (OrderLockTimeout) {
+            // Locked by another request: not known to be unpaid.
+            return true;
+        } catch (MollieCallFailed $failure) {
+            $this->eventLog->warning('order.unpaid.kept', ['order' => $order->get_id(), 'kind' => $failure->kind()]);
             return true;
         }
     }
@@ -269,21 +290,22 @@ class MollieOrderService
      * Processes the payment for a given WooCommerce order.
      *
      * @param \WC_Order $order The order object for which the payment is being processed.
+     * @param bool $onReturn asked by the shopper's return: only what PaidReturn settles changes the order
      * @return bool Returns true if the payment was successfully processed, false otherwise.
      * @throws OrderLockTimeout
+     * @throws MollieCallFailed Mollie could not be asked for the status (any error but 404); nothing was written.
      */
-    public function doPaymentForOrder(\WC_Order $order, $payment_object_id = ''): bool
+    public function doPaymentForOrder(\WC_Order $order, $payment_object_id = '', bool $onReturn = false): bool
     {
         $gateway = wc_get_payment_gateway_by_order($order);
         $isMollieGateway = $gateway && mollieWooCommerceIsMollieGateway($gateway->id);
         // Before the fetch: a foreign order costs no Mollie call.
         if (WebhookGuards::decide($isMollieGateway, false, false, '', false) === WebhookGuards::NOT_OURS) {
-            $this->logWebhookGuards($order, WebhookGuards::NOT_OURS, 'mollie=0');
+            $this->logRuleDecided($order, WebhookGuards::NOT_OURS, 'mollie=0');
             return false;
         }
         $this->setGateway($gateway);
 
-        $test_mode = $this->data->getActiveMolliePaymentMode($order->get_id()) === 'test';
         if (empty($payment_object_id)) {
             $payment_object_id = $order->get_transaction_id();
         }
@@ -307,7 +329,7 @@ class MollieOrderService
             return false;
         }
 
-        $payment = $payment_object->getPaymentObject($payment_object->data(), $test_mode, false);
+        $payment = $this->paymentAtMollie($payment_object);
         if (!$payment) {
             $this->logger->debug(__METHOD__ . ": payment $payment_object_id not found.", [true]);
             return false;
@@ -321,7 +343,7 @@ class MollieOrderService
 
         return $this->orderLock->withFreshOrder(
             $order->get_id(),
-            function (WC_Order $order) use ($payment, $payment_object, $method_name, $payment_method_title, $logMethod): bool {
+            function (WC_Order $order) use ($payment, $payment_object, $method_name, $payment_method_title, $logMethod, $onReturn): bool {
                 $tracksThisPayment = MolliePaymentAttempt::isCurrentAttempt($order, (string) $payment->id);
                 // Mollie's metadata.order_id, written by the plugin at creation: the caller cannot set it.
                 $createdForOrder = MolliePaymentAttempt::wasCreatedForOrder($order, $payment);
@@ -333,7 +355,7 @@ class MollieOrderService
                         $logMethod . ": webhook for superseded payment {$payment->id} (status {$payment->status}) ignored — "
                         . "order {$order->get_id()} is linked to a different attempt."
                     );
-                    $this->logWebhookGuards($order, WebhookGuards::SUPERSEDED, sprintf(
+                    $this->logRuleDecided($order, WebhookGuards::SUPERSEDED, sprintf(
                         'mollie=1 tracks=0 created=%d status=%s',
                         (int) $createdForOrder,
                         $status
@@ -341,20 +363,63 @@ class MollieOrderService
                     return true;
                 }
 
+                if ($onReturn) {
+                    $settles = PaidReturn::settlesOnReturn($order->get_status(), $status);
+                    $this->logRuleDecided(
+                        $order,
+                        $settles ? 'settle' : 'wait',
+                        sprintf('order_status=%s status=%s', $order->get_status(), $status),
+                        'PaidReturn'
+                    );
+                    if (!$settles) {
+                        return true;
+                    }
+                }
+
                 $needsPayment = $this->orderNeedsPayment($order);
                 $inLinkedMollieOrder = MolliePaymentAttempt::belongsToLinkedMollieOrder($order, $payment);
-                $verdict = WebhookGuards::decide(true, $tracksThisPayment, $createdForOrder, $status, $needsPayment, $inLinkedMollieOrder);
-                $this->logWebhookGuards($order, $verdict, sprintf(
-                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d',
+                $paysOrderTotal = $this->paysOrderTotal($payment, $order);
+                $isSubscriptionObject = function_exists('wcs_is_subscription') && wcs_is_subscription($order);
+                $verdict = WebhookGuards::decide(
+                    true,
+                    $tracksThisPayment,
+                    $createdForOrder,
+                    $status,
+                    $needsPayment,
+                    $inLinkedMollieOrder,
+                    $paysOrderTotal,
+                    $isSubscriptionObject
+                );
+                $this->logRuleDecided($order, $verdict, sprintf(
+                    'mollie=1 tracks=%d created=%d status=%s needsPayment=%d paysTotal=%d subscription=%d',
                     (int) $tracksThisPayment,
                     (int) $createdForOrder,
                     $status,
-                    (int) $needsPayment
+                    (int) $needsPayment,
+                    (int) $paysOrderTotal,
+                    (int) $isSubscriptionObject
                 ));
 
-                if ($verdict === WebhookGuards::PAID_ELSEWHERE) {
+                if ($verdict === WebhookGuards::NOT_PAYABLE || $verdict === WebhookGuards::PAID_ELSEWHERE) {
                     // Its refunds and chargebacks are not the order's money: they must not change the order.
-                    $this->recordPaymentNotApplied($order, $payment);
+                    if (WebhookGuards::tookMoney($status)) {
+                        $this->recordPaymentNotApplied($order, $payment, $verdict);
+                    }
+                    return true;
+                }
+
+                /**
+                 * Filter: accept a paid or authorized payment that is not the order total in its currency.
+                 *
+                 * @param bool $accept Default false: the order stays unpaid.
+                 * @param WC_Order $order The order, read under the lock.
+                 * @param Payment|Order $payment The payment as Mollie returned it.
+                 */
+                if (
+                    $verdict === WebhookGuards::AMOUNT_MISMATCH
+                    && !(bool) apply_filters($this->pluginId . '_accept_paid_amount_mismatch', false, $order, $payment)
+                ) {
+                    $this->recordPaymentNotApplied($order, $payment, WebhookGuards::AMOUNT_MISMATCH);
                     return true;
                 }
 
@@ -465,10 +530,10 @@ class MollieOrderService
      *
      * @param Payment|Order $payment
      */
-    private function recordPaymentNotApplied(WC_Order $order, $payment): void
+    private function recordPaymentNotApplied(WC_Order $order, $payment, string $reason): void
     {
         $stored = $this->processRecords->read($order);
-        $record = $stored->withOpen(WebhookGuards::PAID_ELSEWHERE, (string) $payment->id);
+        $record = $stored->withOpen($reason, (string) $payment->id);
         if ($record->open() === $stored->open()) {
             return;
         }
@@ -480,7 +545,7 @@ class MollieOrderService
         $order->add_order_note(strtr(
             /* translators: {payment} payment id, {amount} {currency} its amount, {reason} reason code. */
             __('Mollie payment {payment} ({amount} {currency}) was not applied to this order ({reason}). Check it in your Mollie dashboard and refund it or handle it by hand.', 'mollie-payments-for-woocommerce'),
-            ['{payment}' => (string) $payment->id, '{amount}' => $amount, '{currency}' => $currency, '{reason}' => WebhookGuards::PAID_ELSEWHERE]
+            ['{payment}' => (string) $payment->id, '{amount}' => $amount, '{currency}' => $currency, '{reason}' => $reason]
         ));
         $this->eventLog->warning('payment.not_applied', [
             'order' => $order->get_id(),
@@ -488,14 +553,50 @@ class MollieOrderService
             'status' => (string) $payment->status,
             'amount' => $amount,
             'currency' => $currency,
+            'reason' => $reason,
         ]);
     }
 
-    private function logWebhookGuards(WC_Order $order, string $verdict, string $inputs): void
+    /**
+     * Whether Mollie's amount is the order total in the order currency; unreadable on either side is no.
+     *
+     * @param Payment|Order $payment
+     */
+    private function paysOrderTotal($payment, WC_Order $order): bool
+    {
+        $paid = $this->mollieAmount($payment->amount ?? null);
+        $total = $this->wooCommerceAmount($order);
+
+        return $paid !== null && $total !== null && $total->isSameAs($paid);
+    }
+
+    /**
+     * Null when Mollie answers 404.
+     *
+     * @param MolliePayment|MollieOrder $paymentObject
+     * @return Payment|Order|null
+     * @throws MollieCallFailed Mollie could not be asked: any other error, or no answer.
+     */
+    private function paymentAtMollie($paymentObject)
+    {
+        try {
+            return $paymentObject->fetchPaymentObject($paymentObject->data());
+        } catch (ApiException $exception) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
+            $failure = MollieCallFailed::fromRead($exception);
+            if ($failure->kind() !== MollieCallFailed::NOT_FOUND) {
+                throw $failure;
+            }
+
+            return null;
+        }
+    }
+
+    private function logRuleDecided(WC_Order $order, string $verdict, string $inputs, string $rule = 'WebhookGuards'): void
     {
         $this->eventLog->info('rule.decided', [
             'order' => $order->get_id(),
-            'rule' => 'WebhookGuards',
+            'rule' => $rule,
             'verdict' => $verdict,
             'inputs' => $inputs,
         ]);
@@ -1199,6 +1300,9 @@ class MollieOrderService
         return isset($queryParams['order_id']) ? sanitize_text_field($queryParams['order_id']) : '';
     }
 
+    /**
+     * @throws MollieCallFailed Mollie could not be asked for the payment (any error but 404).
+     */
     public function getRedirectUrlFromPaymentObject($transactionID): string
     {
         try {
@@ -1213,7 +1317,7 @@ class MollieOrderService
             $this->logger->debug($exception->getMessage());
             return '';
         }
-        $payment = $payment_object->getPaymentObject($payment_object->data());
+        $payment = $this->paymentAtMollie($payment_object);
         if (!$payment) {
             $this->logger->debug(__METHOD__ . ": payment $transactionID not found.", [true]);
             return '';
@@ -1231,6 +1335,8 @@ class MollieOrderService
      * calls at once, before the checkout request has linked it, and answers a token order without a
      * redirectUrl. The data comes from Mollie, which the plugin just asked; payments (tr_) are never
      * matched this way (UnlinkedPaymentMatch).
+     *
+     * @throws MollieCallFailed Mollie could not be asked for the order (any error but 404).
      */
     public function orderNamedByPayment(string $transactionID): ?WC_Order
     {
@@ -1239,7 +1345,7 @@ class MollieOrderService
         if ($isMollieOrder) {
             try {
                 $paymentObject = $this->paymentFactory->getPaymentObject($transactionID);
-                $mollieOrder = $paymentObject ? $paymentObject->getPaymentObject($paymentObject->data()) : null;
+                $mollieOrder = $paymentObject ? $this->paymentAtMollie($paymentObject) : null;
             } catch (ApiException $exception) {
                 return null;
             }

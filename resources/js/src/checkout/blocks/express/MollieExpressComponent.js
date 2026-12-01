@@ -30,6 +30,8 @@ const REMOUNT_AFTER = [
 	'session_missing',
 	'session_replaced',
 ];
+/** Refusals that mean the cart differs from the one the checkout shows. */
+const CART_CHANGED = [ 'cart_changed', 'session_replaced' ];
 /** WordPress's refusal when the shopper logged in in another tab: its own text is not for shoppers. */
 const LOGIN_CHANGED = 'rest_cookie_invalid_nonce';
 const HEIGHT = '48px';
@@ -78,7 +80,6 @@ function readCart( select ) {
 	const { status } = expressReadiness( {
 		itemCount: cart.items?.length ?? 0,
 		hasSubscription: ( cart.items ?? [] ).some( isSubscription ),
-		nothingToPay: withoutShipping === 0,
 	} );
 
 	return {
@@ -185,6 +186,9 @@ export default function MollieExpressComponent( {
 		setNotice( message );
 		if ( REMOUNT_AFTER.includes( answer.code ) ) {
 			setAttempt( ( value ) => value + 1 );
+		}
+		if ( CART_CHANGED.includes( answer.code ) ) {
+			dispatch( CART_STORE ).invalidateResolutionForStore?.();
 		}
 	}
 

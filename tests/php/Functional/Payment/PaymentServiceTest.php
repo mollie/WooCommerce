@@ -2,6 +2,10 @@
 
 namespace Mollie\WooCommerceTests\Functional\Payment;
 
+use Mollie\WooCommerce\Log\EventLog;
+use Mollie\WooCommerce\Payment\MollieOrderService;
+use Psr\Log\NullLogger;
+use Mockery;
 use Mollie\Api\Endpoints\OrderEndpoint;
 use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\MollieApiClient;
@@ -85,7 +89,9 @@ class PaymentServiceTest extends TestCase
             $this->helperMocks->settingsHelper(),
             $this->helperMocks->pluginId(),
             $this->paymentCheckoutService($apiClientMock),
-            ['mollie_wc_gateway_ideal' => $deprecatedGatewayHelper]
+            ['mollie_wc_gateway_ideal' => $deprecatedGatewayHelper],
+            Mockery::mock(MollieOrderService::class),
+            new EventLog(new NullLogger())
         );
         $gateway = $this->helperMocks->genericPaymentGatewayMock();
         $gateway->id = 'mollie_wc_gateway_ideal';
@@ -168,7 +174,9 @@ class PaymentServiceTest extends TestCase
             $this->helperMocks->settingsHelper(),
             $this->helperMocks->pluginId(),
             $this->paymentCheckoutService($apiClientMock),
-            ['mollie_wc_gateway_ideal' => $deprecatedGatewayHelper]
+            ['mollie_wc_gateway_ideal' => $deprecatedGatewayHelper],
+            Mockery::mock(MollieOrderService::class),
+            new EventLog(new NullLogger())
         );
         $testee->setGateway($gateway);
         $testee->setGatewayHelper('mollie_wc_gateway_ideal');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerceTests\Integration\spec\ExpressComponent;
 
+use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
 use Mollie\WooCommerceTests\Integration\Common\ExpressFlowTestCase;
 use Mollie\WooCommerceTests\Integration\Common\Traits\ExpressCheckoutFixtures;
 use Psr\Container\ContainerInterface;
@@ -135,6 +136,32 @@ class ExpressGooglePayTest extends ExpressFlowTestCase
         $this->assertArrayHasKey('mollie_wc_gateway_paypal', $available, 'The shop must have offered methods, or the check proves nothing.');
         $this->assertFalse($container->get('payment_gateway.' . self::GATEWAY . '.register_blocks'));
         $this->assertTrue($container->get('payment_gateway.mollie_wc_gateway_applepay.register_blocks'));
+    }
+
+    /**
+     * Scenario: WooCommerce lists a gateway as limited to the classic checkout unless a blocks type carries its id
+     *   Given Google Pay activated at Mollie and switched on by the merchant
+     *   When the block checkout asks the plugin to register its payment method types
+     *   Then the Google Pay gateway id is among the registered type names, as Apple Pay's is
+     *   And it is not among the active types, so the checkout script data holds no Google Pay
+     *
+     * @test
+     * @group REQ-NG3
+     */
+    public function it_registers_google_pay_for_blocks_but_never_activates_it(): void
+    {
+        $this->googlePayAtMollie(true);
+        $this->setGatewaySettingsForTest('googlepay', ['enabled' => 'yes']);
+        $this->bootExpress();
+        $registry = new PaymentMethodRegistry();
+
+        do_action('woocommerce_blocks_payment_method_type_registration', $registry);
+
+        $registered = array_map(static fn ($type) => $type->get_name(), $registry->get_all_registered());
+        $this->assertContains('mollie_wc_gateway_applepay', $registered, 'The plugin must have registered its blocks types.');
+        $this->assertContains(self::GATEWAY, $registered);
+        $this->assertArrayNotHasKey(self::GATEWAY, $registry->get_all_active_registered());
+        $this->assertArrayNotHasKey(self::GATEWAY, $registry->get_all_registered_script_data()['paymentMethodData']);
     }
 
     /**

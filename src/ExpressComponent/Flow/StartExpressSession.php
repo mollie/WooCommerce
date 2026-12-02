@@ -8,6 +8,7 @@ use Mollie\WooCommerce\ExpressComponent\Entry\ExpressUrls;
 use Mollie\WooCommerce\ExpressComponent\Rules\ExpressAvailability;
 use Mollie\WooCommerce\ExpressComponent\Rules\PricingFingerprint;
 use Mollie\WooCommerce\ExpressComponent\Rules\SessionLines;
+use Mollie\WooCommerce\ExpressComponent\Rules\SessionRefusal;
 use Mollie\WooCommerce\ExpressComponent\Rules\SessionReuse;
 use Mollie\WooCommerce\ExpressComponent\Rules\SessionPayload;
 use Mollie\WooCommerce\ExpressComponent\Rules\Values\CartFacts;
@@ -17,6 +18,7 @@ use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressFactsBuilder;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressOrderFactsBuilder;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionBudget;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionStore;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionSupport;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressShippingSnapshot;
 use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\SDK\IdempotencyKey;
@@ -43,7 +45,8 @@ final class StartExpressSession
         private Clock $clock,
         private EventLog $log,
         private int $reuseMarginSeconds,
-        private int $sessionLifetimeSeconds
+        private int $sessionLifetimeSeconds,
+        private ExpressSessionSupport $support
     ) {
     }
 
@@ -59,6 +62,10 @@ final class StartExpressSession
 
         $fingerprint = PricingFingerprint::of($cart);
         $account = $this->expressFacts->account();
+        // A page rendered before Mollie refused the account still asks: no new call for it.
+        if ($this->support->isUnsupported($account)) {
+            return $this->refuse($surface, 'express_unsupported', 502);
+        }
         $remembered = $this->store->remembered();
         if ($remembered !== null) {
             $fits = SessionReuse::fits(
@@ -134,7 +141,15 @@ final class StartExpressSession
                 'ms' => $this->msSince($started),
             ]);
 
-            return $failure->kind() === MollieCallFailed::VALIDATION
+            $refusal = SessionRefusal::decide($failure->kind(), $failure->field());
+            if ($refusal === SessionRefusal::UNSUPPORTED) {
+                // The legacy buttons take the surface back on the next page load.
+                $this->support->markUnsupported($account);
+
+                return ExpressSessionResult::refused('express_unsupported', 502);
+            }
+
+            return $refusal === SessionRefusal::REFUSED
                 ? ExpressSessionResult::refused('session_refused', 502)
                 : ExpressSessionResult::refused('mollie_unavailable', 503);
         }

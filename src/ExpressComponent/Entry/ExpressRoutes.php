@@ -315,7 +315,7 @@ class ExpressRoutes
                 'This express checkout was already completed. Please check your email for the order confirmation.',
                 'mollie-payments-for-woocommerce'
             ),
-            'session_refused', 'mollie_unavailable' => __(
+            'session_refused', 'mollie_unavailable', 'express_unsupported' => __(
                 'Express checkout is not available right now. Please use the regular checkout.',
                 'mollie-payments-for-woocommerce'
             ),

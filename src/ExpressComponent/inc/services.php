@@ -30,6 +30,7 @@ use Mollie\WooCommerce\ExpressComponent\WooCommerce\PendingExpressOrders;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressOrder;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressSession;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionSupport;
 use Psr\Container\ContainerInterface;
 
 return static function (): array {
@@ -96,8 +97,12 @@ return static function (): array {
                 $container->get(Clock::class),
                 $container->get(EventLog::class),
                 (int) $container->get('express.config')['sessionReuseMarginSeconds'],
-                (int) $container->get('express.config')['sessionLifetimeSeconds']
+                (int) $container->get('express.config')['sessionLifetimeSeconds'],
+                $container->get(ExpressSessionSupport::class)
             );
+        },
+        ExpressSessionSupport::class => static function (): ExpressSessionSupport {
+            return new ExpressSessionSupport();
         },
         PendingExpressOrders::class => static function (): PendingExpressOrders {
             return new PendingExpressOrders();

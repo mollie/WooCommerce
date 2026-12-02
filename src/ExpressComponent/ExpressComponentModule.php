@@ -13,6 +13,7 @@ use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
 use Mollie\WooCommerce\ExpressComponent\Entry\ExpressAssets;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\CartFactsBuilder;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressFactsBuilder;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionSupport;
 use Mollie\WooCommerce\ExpressComponent\Entry\ExpressReturnHandler;
 use Mollie\WooCommerce\ExpressComponent\Entry\ExpressRoutes;
 use Mollie\WooCommerce\ExpressComponent\Entry\ExpressUrls;
@@ -194,7 +195,13 @@ class ExpressComponentModule implements ServiceModule, ExecutableModule
         if ($cart === null) {
             return false;
         }
+        if (!SurfaceOwnership::owns($facts->settings(), $facts->shopFacts(), $cart, $surface)) {
+            return false;
+        }
+        // Mollie refused this account's sessions: the legacy buttons keep the surface.
+        $support = $container->get(ExpressSessionSupport::class);
+        assert($support instanceof ExpressSessionSupport);
 
-        return SurfaceOwnership::owns($facts->settings(), $facts->shopFacts(), $cart, $surface);
+        return !$support->isUnsupported($facts->account());
     }
 }

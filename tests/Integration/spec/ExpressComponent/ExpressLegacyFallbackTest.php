@@ -132,6 +132,7 @@ class ExpressLegacyFallbackTest extends ExpressFlowTestCase
     /**
      * @scenario Another Mollie account still runs Express
      *   Given Mollie refused requiredCustomerDetails for the connected account
+     *   And Express no longer owns the checkout
      *   When the shop connects another Mollie profile
      *   Then Express owns the checkout again
      *
@@ -144,6 +145,8 @@ class ExpressLegacyFallbackTest extends ExpressFlowTestCase
         $this->readyGuestCheckout();
         $this->fakeMollie()->failNext('POST', 'sessions', 422, self::BETA_REFUSAL, 'requiredCustomerDetails');
         $this->startSession();
+        $this->bootExpress();
+        $this->assertFalse(mollieWooCommerceExpressOwnsSurface('checkout'));
 
         // When
         $this->setOptionForTest(self::PLUGIN_ID . '_profile_merchant_id', 'pfl_another');

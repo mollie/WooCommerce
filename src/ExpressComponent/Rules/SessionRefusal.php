@@ -1,7 +1,6 @@
 <?php
 
-declare(strict_types=1);
-
+declare (strict_types=1);
 namespace Mollie\WooCommerce\ExpressComponent\Rules;
 
 /**
@@ -13,12 +12,9 @@ final class SessionRefusal
     public const UNSUPPORTED = 'unsupported';
     public const REFUSED = 'refused';
     public const UNAVAILABLE = 'unavailable';
-
     /** MollieCallFailed::VALIDATION: Mollie refused the request. */
     private const VALIDATION = 'validation';
-
     private const BETA_FIELD = 'requiredCustomerDetails';
-
     /**
      * @return self::UNSUPPORTED|self::REFUSED|self::UNAVAILABLE
      */
@@ -30,7 +26,6 @@ final class SessionRefusal
         if ($field === self::BETA_FIELD || str_starts_with((string) $field, self::BETA_FIELD . '.')) {
             return self::UNSUPPORTED;
         }
-
         return self::REFUSED;
     }
 }

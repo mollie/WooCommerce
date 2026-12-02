@@ -1,7 +1,6 @@
 <?php
 
-declare(strict_types=1);
-
+declare (strict_types=1);
 namespace Mollie\WooCommerce\Subscription\Rules;
 
 /**
@@ -14,10 +13,8 @@ final class RenewalChargeDecision
     public const SKIP_IN_FLIGHT = 'skip_in_flight';
     public const SKIP_UNVERIFIED = 'skip_unverified';
     public const ADOPT = 'adopt';
-
     // A payment in one of these took the money or may still take it.
     private const IN_FLIGHT_STATUSES = ['open', 'pending', 'authorized', 'paid'];
-
     /**
      * Whether Mollie must be searched for a payment of the renewal order: only an open attempt
      * may have one there that the order does not link, and an unreadable linked payment stops the charge anyway.
@@ -26,7 +23,6 @@ final class RenewalChargeDecision
     {
         return $attemptOpen && !$linkedReadFailed;
     }
-
     /**
      * Which of the payments Mollie holds for the renewal order speaks for it: the newest that
      * took or may take the money; when none did, the newest.
@@ -41,10 +37,8 @@ final class RenewalChargeDecision
                 return $position;
             }
         }
-
         return $foundStatuses === [] ? null : 0;
     }
-
     /**
      * @param string|null $linkedStatus Mollie status of the payment linked on the renewal order; null when none is linked.
      * @param bool $linkedReadFailed Mollie could not be asked about the linked payment.
@@ -52,14 +46,8 @@ final class RenewalChargeDecision
      * @param string|null $foundStatus Status of the payment decisivePosition() picked among those found at Mollie for this renewal order; null when none was found.
      * @param bool $searchFailed Mollie could not be searched for such a payment.
      */
-    public static function decide(
-        ?string $linkedStatus,
-        bool $linkedReadFailed,
-        bool $attemptOpen,
-        ?string $foundStatus,
-        bool $searchFailed
-    ): string {
-
+    public static function decide(?string $linkedStatus, bool $linkedReadFailed, bool $attemptOpen, ?string $foundStatus, bool $searchFailed): string
+    {
         if ($linkedReadFailed) {
             return self::SKIP_UNVERIFIED;
         }
@@ -72,13 +60,11 @@ final class RenewalChargeDecision
         if ($searchFailed) {
             return self::SKIP_UNVERIFIED;
         }
-
         // A found payment that failed, was canceled or expired took nothing: as if Mollie held none.
         return $foundStatus !== null && self::tookOrMayTakeMoney($foundStatus) ? self::ADOPT : self::CHARGE;
     }
-
     private static function tookOrMayTakeMoney(string $status): bool
     {
-        return in_array($status, self::IN_FLIGHT_STATUSES, true);
+        return in_array($status, self::IN_FLIGHT_STATUSES, \true);
     }
 }

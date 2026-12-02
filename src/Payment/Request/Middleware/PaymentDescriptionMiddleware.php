@@ -1,12 +1,10 @@
 <?php
 
-declare(strict_types=1);
-
+declare (strict_types=1);
 namespace Mollie\WooCommerce\Payment\Request\Middleware;
 
 use Mollie\WooCommerce\Payment\Rules\PaymentDescription;
 use WC_Order;
-
 /**
  * Class PaymentDescriptionMiddleware
  *
@@ -14,13 +12,12 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Middleware
  */
-class PaymentDescriptionMiddleware implements RequestMiddlewareInterface
+class PaymentDescriptionMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * @var mixed The data helper instance.
      */
     private mixed $dataHelper;
-
     /**
      * PaymentDescriptionMiddleware constructor.
      *
@@ -30,7 +27,6 @@ class PaymentDescriptionMiddleware implements RequestMiddlewareInterface
     {
         $this->dataHelper = $dataHelper;
     }
-
     /**
      * Invoke the middleware.
      *
@@ -45,11 +41,9 @@ class PaymentDescriptionMiddleware implements RequestMiddlewareInterface
         $optionName = $this->dataHelper->getPluginId() . '_' . 'api_payment_description';
         $option = get_option($optionName);
         $paymentDescription = $this->getPaymentDescription($order, $option);
-
         $requestData['description'] = $paymentDescription;
         return $next($requestData, $order, $context);
     }
-
     /**
      * Get the payment description.
      *
@@ -59,46 +53,8 @@ class PaymentDescriptionMiddleware implements RequestMiddlewareInterface
      */
     private function getPaymentDescription(WC_Order $order, $option): string
     {
-        $templates = [
-            '{orderNumber}' => _x(
-                'Order {orderNumber}',
-                'Payment description for {orderNumber}',
-                'mollie-payments-for-woocommerce'
-            ),
-            '{storeName}' => _x(
-                'StoreName {storeName}',
-                'Payment description for {storeName}',
-                'mollie-payments-for-woocommerce'
-            ),
-            '{customer.firstname}' => _x(
-                'Customer Firstname {customer.firstname}',
-                'Payment description for {customer.firstname}',
-                'mollie-payments-for-woocommerce'
-            ),
-            '{customer.lastname}' => _x(
-                'Customer Lastname {customer.lastname}',
-                'Payment description for {customer.lastname}',
-                'mollie-payments-for-woocommerce'
-            ),
-            '{customer.company}' => _x(
-                'Customer Company {customer.company}',
-                'Payment description for {customer.company}',
-                'mollie-payments-for-woocommerce'
-            ),
-        ];
-        $tags = [
-            '{orderNumber}' => $order->get_order_number(),
-            '{storeName}' => get_bloginfo('name'),
-            '{customer.firstname}' => $order->get_billing_first_name(),
-            '{customer.lastname}' => $order->get_billing_last_name(),
-            '{customer.company}' => $order->get_billing_company(),
-        ];
-
-        return PaymentDescription::build(
-            !$option ? '' : (string) $option,
-            $templates,
-            $tags,
-            __('Order', 'woocommerce') . ' ' . $order->get_order_number()
-        );
+        $templates = ['{orderNumber}' => _x('Order {orderNumber}', 'Payment description for {orderNumber}', 'mollie-payments-for-woocommerce'), '{storeName}' => _x('StoreName {storeName}', 'Payment description for {storeName}', 'mollie-payments-for-woocommerce'), '{customer.firstname}' => _x('Customer Firstname {customer.firstname}', 'Payment description for {customer.firstname}', 'mollie-payments-for-woocommerce'), '{customer.lastname}' => _x('Customer Lastname {customer.lastname}', 'Payment description for {customer.lastname}', 'mollie-payments-for-woocommerce'), '{customer.company}' => _x('Customer Company {customer.company}', 'Payment description for {customer.company}', 'mollie-payments-for-woocommerce')];
+        $tags = ['{orderNumber}' => $order->get_order_number(), '{storeName}' => get_bloginfo('name'), '{customer.firstname}' => $order->get_billing_first_name(), '{customer.lastname}' => $order->get_billing_last_name(), '{customer.company}' => $order->get_billing_company()];
+        return PaymentDescription::build(!$option ? '' : (string) $option, $templates, $tags, __('Order', 'woocommerce') . ' ' . $order->get_order_number());
     }
 }

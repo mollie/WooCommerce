@@ -1,42 +1,30 @@
 <?php
 
-declare(strict_types=1);
-
+declare (strict_types=1);
 namespace Mollie\WooCommerce\Payment\Rules\Values;
 
 use InvalidArgumentException;
-
 /**
  * What only the plugin knows about an order; never what Mollie knows.
  */
 final class ProcessRecord
 {
     public const VERSION = 1;
-
     private const CANCELLERS = ['cleanup', 'merchant', 'webhook'];
-
     private const SECTIONS = ['version', 'processed', 'open', 'cancelledBy', 'attempts', 'inFlight'];
-
     /**
      * @param list<string> $processed "<mollie id>[:<status>]"
      * @param list<array{question: string, mollieId: string}> $open
      * @param list<array{command: string, count: int}> $attempts How many times we sent each command.
      * @param list<array{command: string, attempt: int}> $inFlight Commands we sent whose outcome is not known yet.
      */
-    private function __construct(
-        private array $processed,
-        private array $open,
-        private ?string $cancelledBy,
-        private array $attempts,
-        private array $inFlight
-    ) {
+    private function __construct(private array $processed, private array $open, private ?string $cancelledBy, private array $attempts, private array $inFlight)
+    {
     }
-
     public static function empty(): self
     {
         return new self([], [], null, [], []);
     }
-
     /**
      * A missing or older version reads as empty.
      *
@@ -58,36 +46,19 @@ final class ProcessRecord
         if ($version > self::VERSION) {
             throw new InvalidArgumentException(sprintf('Process record version %d is newer than this code knows.', $version));
         }
-
         $unknown = array_diff(array_keys($stored), self::SECTIONS);
         if ($unknown !== []) {
             throw new InvalidArgumentException(sprintf('The process record has no section "%s".', implode('", "', $unknown)));
         }
-
-        return new self(
-            self::processedFrom($stored),
-            self::openFrom($stored),
-            self::cancelledByFrom($stored),
-            self::commandsFrom($stored, 'attempts', 'count'),
-            self::commandsFrom($stored, 'inFlight', 'attempt')
-        );
+        return new self(self::processedFrom($stored), self::openFrom($stored), self::cancelledByFrom($stored), self::commandsFrom($stored, 'attempts', 'count'), self::commandsFrom($stored, 'inFlight', 'attempt'));
     }
-
     /**
      * @return array{version: int, processed: list<string>, open: list<array<string, string>>, cancelledBy: ?string, attempts: list<array{command: string, count: int}>, inFlight: list<array{command: string, attempt: int}>}
      */
     public function toArray(): array
     {
-        return [
-            'version' => self::VERSION,
-            'processed' => $this->processed,
-            'open' => $this->open,
-            'cancelledBy' => $this->cancelledBy,
-            'attempts' => $this->attempts,
-            'inFlight' => $this->inFlight,
-        ];
+        return ['version' => self::VERSION, 'processed' => $this->processed, 'open' => $this->open, 'cancelledBy' => $this->cancelledBy, 'attempts' => $this->attempts, 'inFlight' => $this->inFlight];
     }
-
     /**
      * @throws InvalidArgumentException
      */
@@ -95,10 +66,8 @@ final class ProcessRecord
     {
         $copy = clone $this;
         $copy->attempts = self::withCommand($this->attempts, $command, 'count', $count);
-
         return $copy;
     }
-
     /**
      * @throws InvalidArgumentException
      */
@@ -106,23 +75,18 @@ final class ProcessRecord
     {
         $copy = clone $this;
         $copy->inFlight = self::withCommand($this->inFlight, $command, 'attempt', $attempt);
-
         return $copy;
     }
-
     public function withoutInFlight(string $command): self
     {
         $copy = clone $this;
         $copy->inFlight = self::withoutCommand($this->inFlight, $command);
-
         return $copy;
     }
-
     public function attempts(string $command): int
     {
         return self::numberOf($this->attempts, $command, 'count') ?? 0;
     }
-
     /**
      * The attempt of the command whose outcome is not known yet; null when none is.
      */
@@ -130,7 +94,6 @@ final class ProcessRecord
     {
         return self::numberOf($this->inFlight, $command, 'attempt');
     }
-
     /**
      * @throws InvalidArgumentException
      */
@@ -139,10 +102,8 @@ final class ProcessRecord
         self::assertCanceller($cancelledBy);
         $copy = clone $this;
         $copy->cancelledBy = $cancelledBy;
-
         return $copy;
     }
-
     /**
      * @throws InvalidArgumentException
      */
@@ -152,13 +113,11 @@ final class ProcessRecord
             throw new InvalidArgumentException('A processed entry is a non-empty Mollie event id.');
         }
         $copy = clone $this;
-        if (!in_array($event, $copy->processed, true)) {
+        if (!in_array($event, $copy->processed, \true)) {
             $copy->processed[] = $event;
         }
-
         return $copy;
     }
-
     /**
      * @throws InvalidArgumentException
      */
@@ -169,18 +128,15 @@ final class ProcessRecord
         }
         $entry = ['question' => $question, 'mollieId' => $mollieId];
         $copy = clone $this;
-        if (!in_array($entry, $copy->open, true)) {
+        if (!in_array($entry, $copy->open, \true)) {
             $copy->open[] = $entry;
         }
-
         return $copy;
     }
-
     public function cancelledBy(): ?string
     {
         return $this->cancelledBy;
     }
-
     /**
      * @return list<string>
      */
@@ -188,7 +144,6 @@ final class ProcessRecord
     {
         return $this->processed;
     }
-
     /**
      * @return list<array{question: string, mollieId: string}>
      */
@@ -196,7 +151,6 @@ final class ProcessRecord
     {
         return $this->open;
     }
-
     /**
      * Whether the question is open for any Mollie id.
      */
@@ -204,13 +158,11 @@ final class ProcessRecord
     {
         foreach ($this->open as $entry) {
             if ($entry['question'] === $question) {
-                return true;
+                return \true;
             }
         }
-
-        return false;
+        return \false;
     }
-
     /**
      * @param array<mixed> $stored
      * @return list<string>
@@ -224,10 +176,8 @@ final class ProcessRecord
             }
             $processed[] = $event;
         }
-
         return $processed;
     }
-
     /**
      * @param array<mixed> $stored
      * @return list<array{question: string, mollieId: string}>
@@ -244,10 +194,8 @@ final class ProcessRecord
             }
             $open[] = ['question' => $entry['question'], 'mollieId' => $entry['mollieId']];
         }
-
         return $open;
     }
-
     /**
      * @param array<mixed> $stored
      */
@@ -257,10 +205,8 @@ final class ProcessRecord
         if ($cancelledBy !== null) {
             self::assertCanceller($cancelledBy);
         }
-
         return $cancelledBy;
     }
-
     /**
      * @param array<mixed> $stored
      * @return list<mixed>
@@ -271,10 +217,8 @@ final class ProcessRecord
         if (!is_array($list) || array_values($list) !== $list) {
             throw new InvalidArgumentException(sprintf('The process record section "%s" is not a list.', $section));
         }
-
         return $list;
     }
-
     /**
      * @param array<mixed> $stored
      * @return list<array<string, string|int>>
@@ -289,10 +233,8 @@ final class ProcessRecord
             self::assertCommand($entry['command'] ?? null, $entry[$field] ?? null);
             $entries[] = ['command' => $entry['command'], $field => $entry[$field]];
         }
-
         return $entries;
     }
-
     /**
      * @param list<array<string, string|int>> $entries
      * @return list<array<string, string|int>>
@@ -303,19 +245,16 @@ final class ProcessRecord
         self::assertCommand($command, $number);
         $entries = self::withoutCommand($entries, $command);
         $entries[] = ['command' => $command, $field => $number];
-
         return $entries;
     }
-
     /**
      * @param list<array<string, string|int>> $entries
      * @return list<array<string, string|int>>
      */
     private static function withoutCommand(array $entries, string $command): array
     {
-        return array_values(array_filter($entries, static fn (array $entry): bool => $entry['command'] !== $command));
+        return array_values(array_filter($entries, static fn(array $entry): bool => $entry['command'] !== $command));
     }
-
     /**
      * @param list<array<string, string|int>> $entries
      */
@@ -326,24 +265,20 @@ final class ProcessRecord
                 return (int) $entry[$field];
             }
         }
-
         return null;
     }
-
     private static function assertCommand(mixed $command, mixed $number): void
     {
         if (!self::isText($command) || !is_int($number) || $number < 1) {
             throw new InvalidArgumentException('A command entry names the command and a number from 1.');
         }
     }
-
     private static function assertCanceller(mixed $cancelledBy): void
     {
-        if (!in_array($cancelledBy, self::CANCELLERS, true)) {
+        if (!in_array($cancelledBy, self::CANCELLERS, \true)) {
             throw new InvalidArgumentException('An order is cancelled by cleanup, the merchant or a webhook.');
         }
     }
-
     private static function isText(mixed $value): bool
     {
         return is_string($value) && $value !== '';

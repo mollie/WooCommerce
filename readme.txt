@@ -212,23 +212,26 @@ Automatic updates should work like a charm; as always though, ensure you backup 
 
 == Changelog ==
 
+= 8.2.2 - 02-12-2026 =
+* Fixed - Apple Pay and PayPal express buttons missing on the block cart and checkout for Mollie accounts that cannot use Express checkout
+
 = 8.2.1 - 01-12-2026 =
- * Feature - Express checkout: shoppers choose shipping in the Apple Pay, Google Pay or PayPal sheet, and the order uses the wallet's address and selected shipping
- * Feature - Express checkout on the block cart and block checkout, configurable per placement and wallet
- * Changed - Express buttons are on by default for new installs; existing installs keep their settings
- * Improvement - Express checkout is hidden, with an admin notice, in case the store's tax settings could change the price after the wallet's address is known
- * Fixed - Express checkout payments now use the payment description configured in the settings instead of "Express checkout"
- * Fixed - Failure notice shown next to the success message after a successful card payment retry
- * Fixed - Refunds that Mollie rejected or could not create were reported as successful in WooCommerce
- * Fixed - When the REST webhook could not read the payment status from Mollie, Mollie was told the webhook succeeded and did not retry
- * Fixed - VAT rate sent with excessive decimals on some PHP configurations
- * Fixed - "cardHolder is not mounted" error, and card fields not shown again, after the classic checkout refreshed
- * Fixed - Legacy Klarna (Pay later, Pay now, Slice it) no longer shown or breaking block checkout, cart and mini cart with the Payments API
- * Fixed - Payment methods unavailable for several minutes after a single failed request to Mollie
- * Fixed - Repeated requests to Mollie during outages slowed down checkout
- * Fixed - Security hardening for payment, subscription renewal and webhook processing
- * Fixed - Apple Pay button: the billing email and phone were erased on the order when Apple Pay returned incomplete contact data
- * Developer - vatRate in woocommerce_{gateway_id}_args lines is now always a two decimal string (e.g. "19.01")
+* Feature - Express checkout: shoppers choose shipping in the Apple Pay, Google Pay or PayPal sheet, and the order uses the wallet's address and selected shipping
+* Feature - Express checkout on the block cart and block checkout, configurable per placement and wallet
+* Changed - Express buttons are on by default for new installs; existing installs keep their settings
+* Improvement - Express checkout is hidden, with an admin notice, in case the store's tax settings could change the price after the wallet's address is known
+* Fixed - Express checkout payments now use the payment description configured in the settings instead of "Express checkout"
+* Fixed - Failure notice shown next to the success message after a successful card payment retry
+* Fixed - Refunds that Mollie rejected or could not create were reported as successful in WooCommerce
+* Fixed - When the REST webhook could not read the payment status from Mollie, Mollie was told the webhook succeeded and did not retry
+* Fixed - VAT rate sent with excessive decimals on some PHP configurations
+* Fixed - "cardHolder is not mounted" error, and card fields not shown again, after the classic checkout refreshed
+* Fixed - Legacy Klarna (Pay later, Pay now, Slice it) no longer shown or breaking block checkout, cart and mini cart with the Payments API
+* Fixed - Payment methods unavailable for several minutes after a single failed request to Mollie
+* Fixed - Repeated requests to Mollie during outages slowed down checkout
+* Fixed - Security hardening for payment, subscription renewal and webhook processing
+* Fixed - Apple Pay button: the billing email and phone were erased on the order when Apple Pay returned incomplete contact data
+* Developer - vatRate in woocommerce_{gateway_id}_args lines is now always a two decimal string (e.g. "19.01")
   
 = 8.2.0 - 27-10-2026 =
 * Feature - Mollie express checkout on the block checkout: Apple Pay, Google Pay and PayPal in one express area (shipping limited)

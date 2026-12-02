@@ -16,7 +16,7 @@ final class MollieCallFailed extends RuntimeException
     public const OUTAGE = 'outage';
     public const NOT_FOUND = 'not_found';
     public const INCOMPLETE = 'incomplete';
-    private function __construct(private string $kind, private string $refusal = '')
+    private function __construct(private string $kind, private string $refusal = '', private ?string $field = null)
     {
         parent::__construct('The Mollie call failed: ' . $kind . '.');
     }
@@ -34,11 +34,14 @@ final class MollieCallFailed extends RuntimeException
     }
     public static function fromThrowable(Throwable $error): self
     {
-        return new self(match ((int) $error->getCode()) {
+        $code = (int) $error->getCode();
+        // Only the parameter's name, never its value or Mollie's text.
+        $field = $code === 422 && method_exists($error, 'getField') ? $error->getField() : null;
+        return new self(match ($code) {
             422 => self::VALIDATION,
             429 => self::RATE_LIMIT,
             default => self::OUTAGE,
-        });
+        }, field: is_string($field) && $field !== '' ? $field : null);
     }
     /**
      * A read tells Mollie not holding the resource apart from an outage.
@@ -60,6 +63,11 @@ final class MollieCallFailed extends RuntimeException
     public function kind(): string
     {
         return $this->kind;
+    }
+    /** The body parameter Mollie named when it refused the request; null for anything else. */
+    public function field(): ?string
+    {
+        return $this->field;
     }
     /**
      * Mollie's own words for a refused write; empty for anything else. For an order note only.

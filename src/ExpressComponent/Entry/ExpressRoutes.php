@@ -177,7 +177,7 @@ class ExpressRoutes
             'try_again' => __('Express checkout is busy with this order. Please try again in a moment.', 'mollie-payments-for-woocommerce'),
             'budget_exhausted' => __('Express checkout was started too often. Please wait a few minutes, or use the regular checkout.', 'mollie-payments-for-woocommerce'),
             'order_not_payable' => __('This express checkout was already completed. Please check your email for the order confirmation.', 'mollie-payments-for-woocommerce'),
-            'session_refused', 'mollie_unavailable' => __('Express checkout is not available right now. Please use the regular checkout.', 'mollie-payments-for-woocommerce'),
+            'session_refused', 'mollie_unavailable', 'express_unsupported' => __('Express checkout is not available right now. Please use the regular checkout.', 'mollie-payments-for-woocommerce'),
             default => __('Express checkout is not available for this order. Please use the regular checkout.', 'mollie-payments-for-woocommerce'),
         };
     }

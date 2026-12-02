@@ -31,6 +31,7 @@ use Mollie\WooCommerce\ExpressComponent\WooCommerce\PendingExpressOrders;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressOrder;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressSession;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionSupport;
 use Mollie\Psr\Container\ContainerInterface;
 return static function (): array {
     return [
@@ -69,7 +70,10 @@ return static function (): array {
             return new ExpressUrls($secret);
         },
         StartExpressSession::class => static function (ContainerInterface $container): StartExpressSession {
-            return new StartExpressSession($container->get(CartFactsBuilder::class), $container->get(ExpressFactsBuilder::class), $container->get(ExpressOrderFactsBuilder::class), $container->get(ExpressSessionStore::class), $container->get(ExpressShippingSnapshot::class), $container->get(ExpressSessionBudget::class), $container->get(ExpressUrls::class), $container->get(MollieApi::class), $container->get(Clock::class), $container->get(EventLog::class), (int) $container->get('express.config')['sessionReuseMarginSeconds'], (int) $container->get('express.config')['sessionLifetimeSeconds']);
+            return new StartExpressSession($container->get(CartFactsBuilder::class), $container->get(ExpressFactsBuilder::class), $container->get(ExpressOrderFactsBuilder::class), $container->get(ExpressSessionStore::class), $container->get(ExpressShippingSnapshot::class), $container->get(ExpressSessionBudget::class), $container->get(ExpressUrls::class), $container->get(MollieApi::class), $container->get(Clock::class), $container->get(EventLog::class), (int) $container->get('express.config')['sessionReuseMarginSeconds'], (int) $container->get('express.config')['sessionLifetimeSeconds'], $container->get(ExpressSessionSupport::class));
+        },
+        ExpressSessionSupport::class => static function (): ExpressSessionSupport {
+            return new ExpressSessionSupport();
         },
         PendingExpressOrders::class => static function (): PendingExpressOrders {
             return new PendingExpressOrders();

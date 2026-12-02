@@ -150,12 +150,12 @@ class ExpressComponentModule implements ServiceModule, ExecutableModule
         if ($cart === null) {
             return \false;
         }
+        if (!SurfaceOwnership::owns($facts->settings(), $facts->shopFacts(), $cart, $surface)) {
+            return \false;
+        }
         // Mollie refused this account's sessions: the legacy buttons keep the surface.
         $support = $container->get(ExpressSessionSupport::class);
         assert($support instanceof ExpressSessionSupport);
-        if ($support->isUnsupported($facts->account())) {
-            return \false;
-        }
-        return SurfaceOwnership::owns($facts->settings(), $facts->shopFacts(), $cart, $surface);
+        return !$support->isUnsupported($facts->account());
     }
 }

@@ -120,7 +120,14 @@ class Paypal extends AbstractPaymentMethod implements PaymentMethodI
 
     protected function blocksExpressData(ContainerInterface $container): ?array
     {
-        return $container->get(DataToPayPal::class)->paypalbuttonScriptData(true);
+        $surface = is_cart() ? 'cart' : (is_checkout() ? 'checkout' : null);
+        // Express owns the page, but the merchant wants PayPal there: shown if Express cannot run.
+        $standsInForExpress = $surface !== null
+            && mollieWooCommerceExpressOwnsSurface($surface)
+            && $this->getProperty('mollie_paypal_button_enabled_' . $surface) === 'yes';
+
+        return $container->get(DataToPayPal::class)->paypalbuttonScriptData(true)
+            + ['standsInForExpress' => $standsInForExpress];
     }
 
     private function buttonOptions(): array

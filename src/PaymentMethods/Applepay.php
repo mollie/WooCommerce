@@ -120,6 +120,9 @@ class Applepay extends AbstractPaymentMethod implements PaymentMethodI
             ],
             'nonce' => wp_create_nonce('woocommerce-process_checkout'),
             'ajaxUrl' => admin_url('admin-ajax.php'),
+            // Express owns the page, but the merchant wants Apple Pay there: shown if Mollie refuses Express.
+            'standsInForExpress' => !$this->isExpressCheckoutEnabled()
+                && $this->getProperty('mollie_apple_pay_button_enabled_express_checkout') === 'yes',
         ];
     }
 }

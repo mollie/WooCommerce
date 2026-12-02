@@ -4,7 +4,8 @@
  * Plugin Name: Mollie Payments for WooCommerce
  * Plugin URI: https://www.mollie.com
  * Description: Accept payments in WooCommerce with the official Mollie plugin
- * Version: 8.2.1
+ * Version: 8.2.1+piwoo-990.39dfdf8
+ * SHA: 39dfdf8f6ab1f1322b1d82279eb769d6d05a9e50
  * Author: Mollie
  * Author URI: https://www.mollie.com
  * Requires at least: 5.0

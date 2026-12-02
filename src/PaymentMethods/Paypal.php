@@ -35,10 +35,7 @@ class Paypal extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod im
     }
     protected function blocksExpressData(ContainerInterface $container): ?array
     {
-        $surface = is_cart() ? 'cart' : (is_checkout() ? 'checkout' : null);
-        // Express owns the page, but the merchant wants PayPal there: shown if Express cannot run.
-        $standsInForExpress = $surface !== null && mollieWooCommerceExpressOwnsSurface($surface) && $this->getProperty('mollie_paypal_button_enabled_' . $surface) === 'yes';
-        return $container->get(DataToPayPal::class)->paypalbuttonScriptData(\true) + ['standsInForExpress' => $standsInForExpress];
+        return $container->get(DataToPayPal::class)->paypalbuttonScriptData(\true);
     }
     private function buttonOptions(): array
     {

@@ -48,12 +48,6 @@ class Applepay extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod 
     protected function blocksExpressData(ContainerInterface $container): ?array
     {
         $baseLocation = wc_get_base_location();
-        return [
-            'shop' => ['countryCode' => $baseLocation['country'], 'totalLabel' => get_bloginfo('name')],
-            'nonce' => wp_create_nonce('woocommerce-process_checkout'),
-            'ajaxUrl' => admin_url('admin-ajax.php'),
-            // Express owns the page, but the merchant wants Apple Pay there: shown if Mollie refuses Express.
-            'standsInForExpress' => !$this->isExpressCheckoutEnabled() && $this->getProperty('mollie_apple_pay_button_enabled_express_checkout') === 'yes',
-        ];
+        return ['shop' => ['countryCode' => $baseLocation['country'], 'totalLabel' => get_bloginfo('name')], 'nonce' => wp_create_nonce('woocommerce-process_checkout'), 'ajaxUrl' => admin_url('admin-ajax.php')];
     }
 }

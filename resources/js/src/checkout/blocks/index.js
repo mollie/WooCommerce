@@ -15,7 +15,6 @@ import PayPalButtonEditorComponent from './components/expressPayments/PayPalButt
 import {PayPalUtils} from '../../shared/utils/paypalUtils';
 import {buildRegistrationContext} from './registration/contextBuilder';
 import {registerExpressComponent} from './express/registerExpressComponent';
-import {expressGaveUp} from './express/expressFallback';
 
 /**
  * Initialization with mollieComponentsManager
@@ -97,10 +96,6 @@ function registerExpressPaymentMethodHooks(mollieGateways) {
                         if (isEditorContext()) {
                             return true;
                         }
-                        // Standing in for Express: only while Express gave up on the cart shown.
-                        if (!settings.isExpressEnabled && !expressGaveUp()) {
-                            return false;
-                        }
                         return isAppleSession && window.ApplePaySession.canMakePayments();
                     },
                     paymentMethodId: 'mollie_wc_gateway_applepay',
@@ -122,7 +117,7 @@ function registerExpressPaymentMethodHooks(mollieGateways) {
                 if (isEditorContext()) {
                     return true;
                 }
-                if (!settings.isExpressEnabled && !settings.expressButtonData?.standsInForExpress) {
+                if (!settings.isExpressEnabled) {
                     return false;
                 }
                 return ApplePayUtils.canRegisterApplePay();
@@ -155,10 +150,6 @@ function registerExpressPaymentMethodHooks(mollieGateways) {
                         if (!PayPalUtils.canRegisterPayPal()) {
                             return false;
                         }
-                        // Standing in for Express: only while Express gave up on the cart shown.
-                        if (!settings.isExpressEnabled && !expressGaveUp()) {
-                            return false;
-                        }
                         // cartItems from the canMakePayment argument does not carry
                         // Store API extension data; read directly from the store instead.
                         const cartItems = select('wc/store/cart')?.getCartData()?.items ?? [];
@@ -186,7 +177,7 @@ function registerExpressPaymentMethodHooks(mollieGateways) {
                 if (isEditorContext()) {
                     return true;
                 }
-                if (!settings.isExpressEnabled && !settings.expressButtonData?.standsInForExpress) {
+                if (!settings.isExpressEnabled) {
                     return false;
                 }
                 return PayPalUtils.canRegisterPayPal();

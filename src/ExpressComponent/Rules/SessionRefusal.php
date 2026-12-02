@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\ExpressComponent\Rules;
 
-/**
- * What a failed POST /v2/sessions means. requiredCustomerDetails is a Mollie private beta: an account
- * outside it is refused the parameter, so Express cannot run for that account and the legacy buttons stay.
- */
+/** What a failed POST /v2/sessions means; requiredCustomerDetails is a Mollie private beta. */
 final class SessionRefusal
 {
     public const UNSUPPORTED = 'unsupported';
@@ -27,7 +24,7 @@ final class SessionRefusal
         if ($kind !== self::VALIDATION) {
             return self::UNAVAILABLE;
         }
-        if ($field === self::BETA_FIELD || str_starts_with((string) $field, self::BETA_FIELD . '.')) {
+        if ($field !== null && ($field === self::BETA_FIELD || str_starts_with($field, self::BETA_FIELD . '.'))) {
             return self::UNSUPPORTED;
         }
 

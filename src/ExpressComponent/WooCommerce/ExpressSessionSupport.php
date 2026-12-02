@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\ExpressComponent\WooCommerce;
 
-/**
- * The Mollie account whose sessions were refused for a beta parameter. For a day: an account
- * that joins the beta, or a Mollie that drops the restriction, gets Express back without a release.
- */
+/** The account Mollie refused a beta parameter for; kept a day, so joining the beta needs no release. */
 class ExpressSessionSupport
 {
     public const TRANSIENT = 'mollie_express_sessions_unsupported';

@@ -78,34 +78,6 @@ class ExpressLegacyFallbackTest extends ExpressFlowTestCase
     }
 
     /**
-     * @scenario Where Express owns the checkout, the classic buttons the merchant turned on wait as stand-ins
-     *   Given a shop where Express owns the checkout and the Apple Pay and PayPal checkout buttons are on
-     *   When the block checkout data is printed
-     *   Then neither classic button is enabled
-     *   And both are marked to stand in for Express should it fail on that page
-     *
-     * @test
-     * @group REQ-A4
-     */
-    public function it_keeps_the_classic_buttons_ready_to_stand_in_on_a_checkout_express_owns(): void
-    {
-        // Given
-        $this->readyGuestCheckout();
-        $container = $this->bootExpress();
-
-        // When
-        $methods = $container->get('gateway.paymentMethods');
-        $applePay = $methods['applepay']->blocksData($container);
-        $payPal = $methods['paypal']->blocksData($container);
-
-        // Then
-        $this->assertFalse($applePay['isExpressEnabled']);
-        $this->assertFalse($payPal['isExpressEnabled']);
-        $this->assertTrue($applePay['expressButtonData']['standsInForExpress'] ?? null);
-        $this->assertTrue($payPal['expressButtonData']['standsInForExpress'] ?? null);
-    }
-
-    /**
      * @scenario Once refused for the account, the store stops asking Mollie on every checkout load
      *   Given Mollie refused requiredCustomerDetails for this account
      *   When the checkout asks for a session again

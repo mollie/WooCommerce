@@ -14,19 +14,11 @@ import { dispatch, select as selectStore, useSelect } from '@wordpress/data';
 import { expressReadiness } from './expressReadiness';
 import { MollieCheckoutManager } from './MollieCheckoutManager';
 import { ORDER_ROUTE, SESSION_ROUTE, postToStore } from './expressTransport';
-import {
-	EXPRESS_UNSUPPORTED,
-	isExpressUnsupported,
-	markExpressUnsupported,
-	readCartFingerprintWith,
-	refuseCart,
-	refusedCart,
-} from './expressFallback';
 
 const CART_STORE = 'wc/store/cart';
-// The classic buttons ask expressFallback whether Express gave up on the cart shown.
-readCartFingerprintWith( () => readCart( selectStore ).fingerprint );
 const PAYMENT_STORE = 'wc/store/payment';
+/** The price the store opened no session for: Blocks drops the express area until it changes. */
+let refusedFingerprint = null;
 const SETTLE_MS = 1000;
 /** A session is replaced this long before it expires. */
 const EXPIRY_MARGIN_MS = 30000;
@@ -58,14 +50,15 @@ export function canMakePayment( args ) {
 	const items = args?.cart?.cartItems ?? [];
 	if (
 		! MollieCheckoutManager.isAvailable() ||
-		isExpressUnsupported() ||
 		items.length === 0 ||
 		items.some( isSubscription )
 	) {
 		return false;
 	}
-	const refused = refusedCart();
-	return refused === null || readCart( selectStore ).fingerprint !== refused;
+	const cart = readCart( selectStore );
+	return (
+		refusedFingerprint === null || cart.fingerprint !== refusedFingerprint
+	);
 }
 
 /**
@@ -216,7 +209,7 @@ export default function MollieExpressComponent( {
 			manager.unmount();
 			setFailedAt( fingerprint );
 			// Blocks keeps its frame while canMakePayment holds and asks only when the cart changes.
-			refuseCart( fingerprint );
+			refusedFingerprint = fingerprint;
 			dispatch(
 				PAYMENT_STORE
 			).__internalUpdateAvailablePaymentMethods?.();
@@ -242,10 +235,6 @@ export default function MollieExpressComponent( {
 				return;
 			}
 			if ( ! session.ok || ! session.data.clientAccessToken ) {
-				if ( session.code === EXPRESS_UNSUPPORTED ) {
-					// Before fail(): its update of the methods lets the classic Apple Pay button take over.
-					markExpressUnsupported();
-				}
 				fail();
 				return;
 			}

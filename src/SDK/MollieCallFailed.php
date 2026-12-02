@@ -50,8 +50,7 @@ final class MollieCallFailed extends RuntimeException
                 429 => self::RATE_LIMIT,
                 default => self::OUTAGE,
             },
-            '',
-            is_string($field) && $field !== '' ? $field : null
+            field: is_string($field) && $field !== '' ? $field : null
         );
     }
 
@@ -79,9 +78,7 @@ final class MollieCallFailed extends RuntimeException
         return $this->kind;
     }
 
-    /**
-     * The body parameter Mollie named when it refused the request; null for anything else.
-     */
+    /** The body parameter Mollie named when it refused the request; null for anything else. */
     public function field(): ?string
     {
         return $this->field;

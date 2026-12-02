@@ -24,7 +24,6 @@ import MollieExpressComponent, {
 	canMakePayment,
 } from '../MollieExpressComponent';
 import { ORDER_ROUTE, postToStore, SESSION_ROUTE } from '../expressTransport';
-import { expressGaveUp, isExpressUnsupported } from '../expressFallback';
 
 const SESSION_LIFETIME_MS = 15 * 60 * 1000;
 
@@ -499,38 +498,6 @@ describe( 'a cart the store opened no session for', () => {
 	} );
 
 	/**
-	 * Scenario: whatever stops the session, the classic express buttons stand in for that cart
-	 *   Given a checkout whose cart Express has not given up on
-	 *   When the store answers the session request with any failure
-	 *   Then Express has given up on that cart, so the classic Apple Pay button may show
-	 *   And once the shopper changes the cart, Express has its turn again and the classic button steps aside
-	 */
-	it.each( [
-		[ 'session_refused', 21 ],
-		[ 'mollie_unavailable', 23 ],
-		[ 'budget_exhausted', 25 ],
-		[ 'network', 27 ],
-	] )(
-		'@REQ-A4 hands a cart to the classic buttons after %s, until the cart changes',
-		async ( code, quantity ) => {
-			root = null;
-			mockCart = mockCartStore( { quantity } );
-			postToStore.mockImplementation( async () => ( {
-				ok: false,
-				code,
-				message: '',
-			} ) );
-			expect( expressGaveUp() ).toBe( false );
-
-			await render();
-
-			expect( expressGaveUp() ).toBe( true );
-			mockCart = mockCartStore( { quantity: quantity + 1 } );
-			expect( expressGaveUp() ).toBe( false );
-		}
-	);
-
-	/**
 	 * Scenario: a changed cart is offered again
 	 *   Given a cart the store opened no session for
 	 *   When the shopper changes the quantity
@@ -745,78 +712,5 @@ describe( 'a submit', () => {
 		await theCartBlocksShowsIsFetchedAgainWhenTheOrderRouteRefusesWith(
 			'session_replaced'
 		);
-	} );
-} );
-
-// Last in the file: the refusal holds for the rest of the page, so it would leak into later scenarios.
-describe( 'an account Mollie refuses Express for', () => {
-	const data = {
-		locale: 'en_US',
-		buttons: {},
-		messages: { unavailable: 'Unavailable' },
-	};
-	let container;
-	let root;
-
-	beforeEach( () => {
-		global.IS_REACT_ACT_ENVIRONMENT = true;
-		jest.useFakeTimers();
-		mockPaymentStore.__internalUpdateAvailablePaymentMethods.mockReset();
-		postToStore.mockReset();
-		postToStore.mockImplementation( async () => ( {
-			ok: false,
-			code: 'budget_exhausted',
-			message: '',
-		} ) );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-	} );
-
-	afterEach( async () => {
-		await act( async () => root.unmount() );
-		container.remove();
-		mockCart = mockCartStore();
-		jest.useRealTimers();
-	} );
-
-	const blocksArgs = () => ( {
-		cart: { cartItems: mockCart.getCartData().items },
-	} );
-
-	const render = async () => {
-		await act( async () => {
-			root = root ?? createRoot( container );
-			root.render( createElement( MollieExpressComponent, { data } ) );
-		} );
-		await flush();
-	};
-
-	/**
-	 * Scenario: Mollie refuses Express for the account, so the classic buttons take over
-	 *   Given a checkout whose cart Blocks offered to the express area
-	 *   When the store answers the session request with express_unsupported
-	 *   Then the page knows Express is unsupported, which the classic Apple Pay button waits for
-	 *   And Blocks is asked to run canMakePayment again
-	 *   And the express area is not offered for any cart on this page, so the classic buttons keep it
-	 */
-	it( '@REQ-A4 hands the page to the classic buttons when Mollie refuses Express', async () => {
-		root = null;
-		mockCart = mockCartStore( { quantity: 11 } );
-		postToStore.mockImplementation( async () => ( {
-			ok: false,
-			code: 'express_unsupported',
-			message: '',
-		} ) );
-		expect( isExpressUnsupported() ).toBe( false );
-
-		await render();
-
-		expect( isExpressUnsupported() ).toBe( true );
-		expect(
-			mockPaymentStore.__internalUpdateAvailablePaymentMethods
-		).toHaveBeenCalledTimes( 1 );
-		mockCart = mockCartStore( { quantity: 12 } );
-		expect( canMakePayment( blocksArgs() ) ).toBe( false );
-		expect( expressGaveUp() ).toBe( true );
 	} );
 } );

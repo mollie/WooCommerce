@@ -12,6 +12,7 @@ use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressOrder;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressSession;
 use Mollie\WooCommerce\ExpressComponent\Rules\Admission;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressShippingSnapshot;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressTaxNotice;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\FormPaymentMethod;
 use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Payment\Webhooks\RestApi;
@@ -35,6 +36,8 @@ class ExpressRoutes
 
     public const SHIPPING_ROUTE = 'express/shipping';
 
+    public const TAX_NOTICE_DISMISS_ROUTE = 'express/tax-notice/dismiss';
+
     private const ERROR_TYPE_BASE = 'https://docs.mollie.com/reference/errors/';
 
     /**
@@ -47,13 +50,15 @@ class ExpressRoutes
         private StartExpressOrder $startOrder,
         private PriceShippingOptions $priceShipping,
         private ExpressShippingSnapshot $snapshot,
-        private EventLog $log
+        private EventLog $log,
+        private ExpressTaxNotice $taxNotice
     ) {
     }
 
     public function register(): void
     {
         $this->registerShippingRoute();
+        $this->registerTaxNoticeDismissRoute();
         register_rest_route(RestApi::ROUTE_NAMESPACE, self::SESSION_ROUTE, [
             [
                 'methods' => 'POST',
@@ -110,6 +115,51 @@ class ExpressRoutes
                 ],
             ],
         ]);
+    }
+
+    private function registerTaxNoticeDismissRoute(): void
+    {
+        register_rest_route(RestApi::ROUTE_NAMESPACE, self::TAX_NOTICE_DISMISS_ROUTE, [
+            [
+                'methods' => 'POST',
+                'callback' => [$this, 'dismissTaxNotice'],
+                'permission_callback' => [$this, 'admitTaxNoticeDismiss'],
+                'args' => [
+                    'verdict' => [
+                        'type' => 'string',
+                        'required' => true,
+                        'enum' => ExpressTaxNotice::DISMISSIBLE_VERDICTS,
+                        'sanitize_callback' => 'sanitize_text_field',
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * @return true|WP_Error
+     */
+    public function admitTaxNoticeDismiss()
+    {
+        if (!current_user_can('manage_woocommerce')) {
+            return new WP_Error(
+                'mollie_express_forbidden',
+                self::messageFor('mollie_express_forbidden'),
+                ['status' => is_user_logged_in() ? 403 : 401]
+            );
+        }
+
+        return true;
+    }
+
+    public function dismissTaxNotice(WP_REST_Request $request): WP_REST_Response
+    {
+        $this->taxNotice->dismiss((string) $request->get_param('verdict'));
+
+        $response = new WP_REST_Response(['dismissed' => true], 200);
+        $response->header('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     /**

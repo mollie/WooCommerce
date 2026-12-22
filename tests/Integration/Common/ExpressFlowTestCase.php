@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerceTests\Integration\Common;
 
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressTaxNotice;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\PendingExpressOrders;
 use Mollie\WooCommerce\Payment\Webhooks\RestApi;
@@ -101,6 +102,7 @@ abstract class ExpressFlowTestCase extends IntegrationMockedTestCase
         }
 
         $this->setOptionForTest(OrphanedExpressPayments::OPTION, []);
+        $this->setOptionForTest(ExpressTaxNotice::OPTION, '');
         $this->setOptionForTest(PendingExpressOrders::OPTION, 'no');
         $this->withoutEarlierBootsApiKeyListeners(function (): void {
             $this->setOptionForTest(self::PLUGIN_ID . '_live_api_key', CanaryData::LIVE_API_KEY);

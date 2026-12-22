@@ -38,6 +38,10 @@ class AdminNoticeTest extends TestCase
 
         self::assertRegExp('/<div\b[^>]*class="[^"]*\bnotice-error\b[^"]*"/', $html);
         self::assertRegExp('/<div\b[^>]*\sdata-mollie-error\b/', $html);
+        self::assertStringContainsString(
+            strpos($level, 'is-dismissible') !== false ? 'padding:12px 38px 12px 12px' : 'padding:12px 12px',
+            $html
+        );
         self::assertStringContainsString('msg', $html);
     }
 

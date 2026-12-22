@@ -24,8 +24,9 @@ class AdminNotice implements NoticeInterface
     {
         $classes = preg_split('/\s+/', trim($level)) ?: [];
         $errorAttribute = in_array('notice-error', $classes, true) ? ' data-mollie-error' : '';
+        $padding = in_array('is-dismissible', $classes, true) ? '12px 38px 12px 12px' : '12px 12px';
 
-        return '<div class="notice ' . esc_attr($level) . '"' . $errorAttribute . ' style="padding:12px 12px">'
+        return '<div class="notice ' . esc_attr($level) . '"' . $errorAttribute . ' style="padding:' . $padding . '">'
             . wp_kses_post($message)
             . '</div>';
     }

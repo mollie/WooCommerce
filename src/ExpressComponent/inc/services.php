@@ -27,10 +27,12 @@ use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\ExpressComponent\Flow\ExpireAbandonedExpressOrders;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\PendingExpressOrders;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressTaxNotice;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressOrder;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressSession;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionSupport;
+use Mollie\WooCommerce\Payment\Webhooks\RestApi;
 use Psr\Container\ContainerInterface;
 
 return static function (): array {
@@ -164,6 +166,9 @@ return static function (): array {
         OrphanedExpressPayments::class => static function (): OrphanedExpressPayments {
             return new OrphanedExpressPayments();
         },
+        ExpressTaxNotice::class => static function (): ExpressTaxNotice {
+            return new ExpressTaxNotice(RestApi::ROUTE_NAMESPACE . '/' . ExpressRoutes::TAX_NOTICE_DISMISS_ROUTE);
+        },
         ResolveExpressPayment::class => static function (ContainerInterface $container): ResolveExpressPayment {
             return new ResolveExpressPayment(
                 $container->get(MollieApi::class),
@@ -196,7 +201,8 @@ return static function (): array {
                 $container->get(StartExpressOrder::class),
                 $container->get(PriceShippingOptions::class),
                 $container->get(ExpressShippingSnapshot::class),
-                $container->get(EventLog::class)
+                $container->get(EventLog::class),
+                $container->get(ExpressTaxNotice::class)
             );
         },
     ];

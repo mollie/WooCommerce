@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerceTests\Integration\spec\ExpressComponent;
 
+use Mollie\WooCommerce\ExpressComponent\Entry\ExpressRoutes;
+use Mollie\WooCommerce\ExpressComponent\Rules\TaxCompatibility;
+use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressTaxNotice;
 use Mollie\WooCommerceTests\Integration\Common\ExpressFlowTestCase;
 use Mollie\WooCommerceTests\Integration\Common\Traits\ExpressCheckoutFixtures;
 
@@ -102,7 +105,7 @@ class ExpressTaxNoticeTest extends ExpressFlowTestCase
         $page = $this->adminNotices();
 
         // Then
-        $pattern = '/<div\b[^>]*class="notice (notice-error|notice-warning)"[^>]*>(?:(?!<\/div>).)*page=wc-settings&(?:amp;|#038;)?tab=tax/s';
+        $pattern = '/<div\b[^>]*class="notice (notice-error|notice-warning) is-dismissible ' . preg_quote(ExpressTaxNotice::CSS_CLASS, '/') . '"[^>]*>(?:(?!<\/div>).)*page=wc-settings&(?:amp;|#038;)?tab=tax/s';
         $found = preg_match_all($pattern, $page, $matches);
         if ($expectedLevel === null) {
             $this->assertSame(0, $found, 'No tax notice is expected.');
@@ -145,6 +148,82 @@ class ExpressTaxNoticeTest extends ExpressFlowTestCase
 
         // Then
         $this->assertStringNotContainsString('page=wc-settings', $page);
+    }
+
+    /**
+     * Scenario: dismissing the tax notice persists for that verdict and resets if the shop becomes compatible
+     *   Given a wallet's express switch is on and the shop's taxes are incompatible
+     *   When an administrator dismisses the notice via the REST route
+     *   Then the notice stays hidden on subsequent admin_notices renders
+     *   And when the shop later becomes compatible and then incompatible again, the notice returns
+     *
+     * @test
+     * @group REQ-NEW-EXPRESS-TAX
+     */
+    public function it_stays_dismissed_for_the_dismissed_verdict(): void
+    {
+        // Given
+        $this->setOptionForTest('woocommerce_calc_taxes', 'yes');
+        $this->setOptionForTest('woocommerce_tax_based_on', 'shipping');
+        $this->setOptionForTest('woocommerce_allowed_countries', 'specific');
+        $this->setOptionForTest('woocommerce_specific_allowed_countries', ['DE', 'IT']);
+        $this->setGatewaySettingsForTest('paypal', ['mollie_paypal_button_enabled_checkout' => 'yes']);
+        remove_all_actions('admin_notices');
+        $this->bootExpress();
+        wp_set_current_user($this->administrator());
+        $this->openAdminScreen('woocommerce_page_wc-settings');
+
+        $this->assertStringContainsString('page=wc-settings', $this->adminNotices());
+
+        // When
+        $response = $this->restRequest(
+            'POST',
+            '/mollie/v1/' . ExpressRoutes::TAX_NOTICE_DISMISS_ROUTE,
+            ['verdict' => TaxCompatibility::INCOMPATIBLE]
+        );
+
+        // Then
+        $this->assertSame(200, $response->get_status());
+        $this->assertStringNotContainsString('page=wc-settings', $this->adminNotices());
+
+        // Fixing the settings clears the stored dismissal so a future misconfiguration notifies again.
+        $this->setOptionForTest('woocommerce_tax_based_on', 'base');
+        $this->assertStringNotContainsString('page=wc-settings', $this->adminNotices());
+        $this->assertSame('', (string) get_option(ExpressTaxNotice::OPTION, ''));
+
+        $this->setOptionForTest('woocommerce_tax_based_on', 'shipping');
+        $this->assertStringContainsString('page=wc-settings', $this->adminNotices());
+    }
+
+    /**
+     * Scenario: unauthenticated visitors and customers cannot dismiss the tax notice
+     *   Given the tax notice dismiss route is registered
+     *   When a visitor or a customer calls the route
+     *   Then the request is refused and the dismissal option is not written
+     *
+     * @test
+     * @group REQ-NEW-EXPRESS-TAX
+     */
+    public function it_refuses_non_managers_dismissing_the_tax_notice(): void
+    {
+        $this->bootExpress();
+
+        $this->actAsGuest();
+        $guestResponse = $this->restRequest(
+            'POST',
+            '/mollie/v1/' . ExpressRoutes::TAX_NOTICE_DISMISS_ROUTE,
+            ['verdict' => TaxCompatibility::INCOMPATIBLE]
+        );
+        $this->assertSame(401, $guestResponse->get_status());
+
+        $this->actAsCustomer();
+        $customerResponse = $this->restRequest(
+            'POST',
+            '/mollie/v1/' . ExpressRoutes::TAX_NOTICE_DISMISS_ROUTE,
+            ['verdict' => TaxCompatibility::INCOMPATIBLE]
+        );
+        $this->assertSame(403, $customerResponse->get_status());
+        $this->assertSame('', (string) get_option(ExpressTaxNotice::OPTION, ''));
     }
 
     private function openAdminScreen(string $id): void

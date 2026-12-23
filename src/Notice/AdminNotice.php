@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Notice;
 
-class AdminNotice implements NoticeInterface
+class AdminNotice implements \Mollie\WooCommerce\Notice\NoticeInterface
 {
     public function addNotice($level, $message): void
     {

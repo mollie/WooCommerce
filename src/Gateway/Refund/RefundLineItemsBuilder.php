@@ -80,11 +80,11 @@ class RefundLineItemsBuilder
                 continue;
             }
 
-            if (in_array($toRefundRemoteItem->status, OrderLineStatus::CAN_BE_CANCELED, true)) {
+            if (in_array($toRefundRemoteItem->status, \Mollie\WooCommerce\Gateway\Refund\OrderLineStatus::CAN_BE_CANCELED, true)) {
                 $toCancel['lines'][] = $lineItem;
             }
 
-            if (in_array($toRefundRemoteItem->status, OrderLineStatus::CAN_BE_REFUNDED, true)) {
+            if (in_array($toRefundRemoteItem->status, \Mollie\WooCommerce\Gateway\Refund\OrderLineStatus::CAN_BE_REFUNDED, true)) {
                 $toRefund['lines'][] = $lineItem;
             }
         }
@@ -128,7 +128,7 @@ class RefundLineItemsBuilder
         );
 
         if ($toRefundRemoteItemAmount !== $toRefundItemAmount) {
-            throw new PartialRefundException(
+            throw new \Mollie\WooCommerce\Gateway\Refund\PartialRefundException(
                 esc_html__(
                     "Mollie doesn't allow a partial refund of the full amount or quantity of at least one order line. Trying to process this as an amount refund instead.",
                     'mollie-payments-for-woocommerce'

@@ -1,9 +1,9 @@
 <?php
 
-namespace Inpsyde\EnvironmentChecker;
+namespace Mollie\Inpsyde\EnvironmentChecker;
 
-use Inpsyde\EnvironmentChecker\Constraints\AbstractVersionConstraint;
-use Inpsyde\EnvironmentChecker\Constraints\ConstraintsCollection;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\AbstractVersionConstraint;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\ConstraintsCollection;
 
 class ConstraintsCollectionFactory
 {

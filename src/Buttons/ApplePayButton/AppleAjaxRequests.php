@@ -9,7 +9,7 @@ use Mollie\WooCommerce\Gateway\Surcharge;
 use Mollie\WooCommerce\Notice\NoticeInterface;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\Settings\Settings;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Cart;
 use WC_Data_Exception;
 
@@ -39,7 +39,7 @@ class AppleAjaxRequests
      * AppleAjaxRequests constructor.
      */
     public function __construct(
-        ResponsesToApple $responseTemplates,
+        \Mollie\WooCommerce\Buttons\ApplePayButton\ResponsesToApple $responseTemplates,
         NoticeInterface $notice,
         Logger $logger,
         Api $apiHelper,
@@ -72,11 +72,11 @@ class AppleAjaxRequests
     public function getHandlers(): array
     {
         return [
-            PropertiesDictionary::VALIDATION => [$this, 'validateMerchant'],
-            PropertiesDictionary::CREATE_ORDER => [$this, 'createWcOrder'],
-            PropertiesDictionary::CREATE_ORDER_CART => [$this, 'createWcOrderFromCart'],
-            PropertiesDictionary::UPDATE_SHIPPING_CONTACT => [$this, 'updateShippingContact'],
-            PropertiesDictionary::UPDATE_SHIPPING_METHOD => [$this, 'updateShippingMethod'],
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::VALIDATION => [$this, 'validateMerchant'],
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CREATE_ORDER => [$this, 'createWcOrder'],
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CREATE_ORDER_CART => [$this, 'createWcOrderFromCart'],
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::UPDATE_SHIPPING_CONTACT => [$this, 'updateShippingContact'],
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::UPDATE_SHIPPING_METHOD => [$this, 'updateShippingMethod'],
         ];
     }
     /**
@@ -275,9 +275,9 @@ class AppleAjaxRequests
      * Data Object to collect and validate all needed data collected
      * through HTTP
      */
-    protected function applePayDataObjectHttp(): ApplePayDataObjectHttp
+    protected function applePayDataObjectHttp(): \Mollie\WooCommerce\Buttons\ApplePayButton\ApplePayDataObjectHttp
     {
-        return new ApplePayDataObjectHttp($this->logger);
+        return new \Mollie\WooCommerce\Buttons\ApplePayButton\ApplePayDataObjectHttp($this->logger);
     }
 
     /**
@@ -610,7 +610,7 @@ class AppleAjaxRequests
      *
      */
     protected function addAddressesToOrder(
-        ApplePayDataObjectHttp $applePayRequestDataObject
+        \Mollie\WooCommerce\Buttons\ApplePayButton\ApplePayDataObjectHttp $applePayRequestDataObject
     ) {
 
         add_filter(

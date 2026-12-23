@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods;
 
-use Inpsyde\PaymentGateway\Icon;
-use Inpsyde\PaymentGateway\IconProviderInterface;
-use Inpsyde\PaymentGateway\Method\CustomSettingsFields;
-use Inpsyde\PaymentGateway\Method\CustomSettingsFieldsDefinition;
-use Inpsyde\PaymentGateway\Method\DefaultPaymentMethodDefinitionTrait;
-use Inpsyde\PaymentGateway\Method\PaymentMethodDefinition;
-use Inpsyde\PaymentGateway\PaymentFieldsRendererInterface;
-use Inpsyde\PaymentGateway\PaymentProcessorInterface;
-use Inpsyde\PaymentGateway\PaymentRequestValidatorInterface;
-use Inpsyde\PaymentGateway\RefundProcessorInterface;
-use Inpsyde\PaymentGateway\StaticIconProvider;
+use Mollie\Inpsyde\PaymentGateway\Icon;
+use Mollie\Inpsyde\PaymentGateway\IconProviderInterface;
+use Mollie\Inpsyde\PaymentGateway\Method\CustomSettingsFields;
+use Mollie\Inpsyde\PaymentGateway\Method\CustomSettingsFieldsDefinition;
+use Mollie\Inpsyde\PaymentGateway\Method\DefaultPaymentMethodDefinitionTrait;
+use Mollie\Inpsyde\PaymentGateway\Method\PaymentMethodDefinition;
+use Mollie\Inpsyde\PaymentGateway\PaymentFieldsRendererInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentProcessorInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentRequestValidatorInterface;
+use Mollie\Inpsyde\PaymentGateway\RefundProcessorInterface;
+use Mollie\Inpsyde\PaymentGateway\StaticIconProvider;
 use Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler;
 use Mollie\WooCommerce\Gateway\Surcharge;
 use Mollie\WooCommerce\Payment\PaymentProcessor;
@@ -24,9 +24,9 @@ use Mollie\WooCommerce\PaymentMethods\PaymentFieldsStrategies\DefaultFieldsStrat
 use Mollie\WooCommerce\PaymentMethods\PaymentFieldsStrategies\NoopPaymentFieldsRenderer;
 use Mollie\WooCommerce\Settings\General\MultiCountrySettingsField;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
-abstract class AbstractPaymentMethod implements PaymentMethodI, PaymentMethodDefinition
+abstract class AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI, PaymentMethodDefinition
 {
     use DefaultPaymentMethodDefinitionTrait;
 
@@ -113,7 +113,7 @@ abstract class AbstractPaymentMethod implements PaymentMethodI, PaymentMethodDef
     public function isCreditCardSelectorEnabled()
     {
         $settings = $this->getSettings();
-        return isset($settings[PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS_ENABLER]) ? $settings[PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS_ENABLER] === "yes" :  null;
+        return isset($settings[\Mollie\WooCommerce\PaymentMethods\PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS_ENABLER]) ? $settings[\Mollie\WooCommerce\PaymentMethods\PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS_ENABLER] === "yes" :  null;
     }
 
     /**
@@ -350,7 +350,7 @@ abstract class AbstractPaymentMethod implements PaymentMethodI, PaymentMethodDef
     {
         $supports = $this->getProperty('supports');
         $paymentMethodsEnabledAtMollie = $container->get('gateway.paymentMethodsEnabledAtMollie');
-        $isSepa = $this->getProperty('SEPA') === true && in_array(Constants::DIRECTDEBIT, $paymentMethodsEnabledAtMollie, true);
+        $isSepa = $this->getProperty('SEPA') === true && in_array(\Mollie\WooCommerce\PaymentMethods\Constants::DIRECTDEBIT, $paymentMethodsEnabledAtMollie, true);
         $isSubscription = $this->getProperty('Subscription') === true;
         $subscriptionHooks = $container->get('gateway.subscriptionsSupports');
         if ($isSepa || $isSubscription) {
@@ -371,7 +371,7 @@ abstract class AbstractPaymentMethod implements PaymentMethodI, PaymentMethodDef
 
     public function paymentMethodIconProvider(ContainerInterface $container): IconProviderInterface
     {
-        $iconFactory = $container->get(IconFactory::class);
+        $iconFactory = $container->get(\Mollie\WooCommerce\PaymentMethods\IconFactory::class);
         $iconUrlArray = $iconFactory->getIconUrl($this->getIdFromConfig());
         if ($this->getUploadedImage()) {
             $iconUrlArray = $this->getUploadedImage();
@@ -407,7 +407,7 @@ abstract class AbstractPaymentMethod implements PaymentMethodI, PaymentMethodDef
         return new StaticIconProvider(...$icons);
     }
 
-    public function gatewayIconsRenderer(ContainerInterface $container): \Inpsyde\PaymentGateway\GatewayIconsRendererInterface
+    public function gatewayIconsRenderer(ContainerInterface $container): \Mollie\Inpsyde\PaymentGateway\GatewayIconsRendererInterface
     {
         return new GatewayIconsRenderer($this, $this->paymentMethodIconProvider($container));
     }

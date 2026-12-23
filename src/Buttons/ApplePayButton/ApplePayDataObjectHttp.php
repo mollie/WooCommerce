@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Buttons\ApplePayButton;
 
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 
 /**
  * @phpcs:disable Inpsyde.CodeQuality.PropertyPerClassLimit.TooManyProperties
@@ -108,7 +108,7 @@ class ApplePayDataObjectHttp
         if (
             !$this->hasRequiredFieldsValuesOrError(
                 $data,
-                PropertiesDictionary::VALIDATION_REQUIRED_FIELDS
+                \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::VALIDATION_REQUIRED_FIELDS
             )
         ) {
             return;
@@ -129,13 +129,13 @@ class ApplePayDataObjectHttp
 
         $result = $this->updateRequiredData(
             $data,
-            PropertiesDictionary::UPDATE_CONTACT_SINGLE_PROD_REQUIRED_FIELDS,
-            PropertiesDictionary::UPDATE_CONTACT_CART_REQUIRED_FIELDS
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::UPDATE_CONTACT_SINGLE_PROD_REQUIRED_FIELDS,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::UPDATE_CONTACT_CART_REQUIRED_FIELDS
         );
         if (!$result) {
             return;
         }
-        $this->updateSimplifiedContact($data[PropertiesDictionary::SIMPLIFIED_CONTACT]);
+        $this->updateSimplifiedContact($data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SIMPLIFIED_CONTACT]);
     }
 
     /**
@@ -151,13 +151,13 @@ class ApplePayDataObjectHttp
         $data = $this->getFilteredRequestData();
         $result = $this->updateRequiredData(
             $data,
-            PropertiesDictionary::UPDATE_METHOD_SINGLE_PROD_REQUIRED_FIELDS,
-            PropertiesDictionary::UPDATE_METHOD_CART_REQUIRED_FIELDS
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::UPDATE_METHOD_SINGLE_PROD_REQUIRED_FIELDS,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::UPDATE_METHOD_CART_REQUIRED_FIELDS
         );
         if (!$result) {
             return;
         }
-        $this->updateSimplifiedContact($data[PropertiesDictionary::SIMPLIFIED_CONTACT]);
+        $this->updateSimplifiedContact($data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SIMPLIFIED_CONTACT]);
         $this->updateShippingMethod($data);
     }
 
@@ -174,36 +174,36 @@ class ApplePayDataObjectHttp
         }
         // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $data = filter_var_array($_POST, FILTER_SANITIZE_SPECIAL_CHARS);
-        $data[PropertiesDictionary::CALLER_PAGE] = $callerPage;
+        $data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CALLER_PAGE] = $callerPage;
         $result = $this->updateRequiredData(
             $data,
-            PropertiesDictionary::CREATE_ORDER_SINGLE_PROD_REQUIRED_FIELDS,
-            PropertiesDictionary::CREATE_ORDER_CART_REQUIRED_FIELDS
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CREATE_ORDER_SINGLE_PROD_REQUIRED_FIELDS,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CREATE_ORDER_CART_REQUIRED_FIELDS
         );
         if (!$result) {
             return;
         }
         if (
-            !array_key_exists('emailAddress', $data[PropertiesDictionary::SHIPPING_CONTACT])
-            || !$data[PropertiesDictionary::SHIPPING_CONTACT]['emailAddress']
+            !array_key_exists('emailAddress', $data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT])
+            || !$data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT]['emailAddress']
         ) {
             $this->errors[] = [
-                'errorCode' => PropertiesDictionary::SHIPPING_CONTACT_INVALID,
+                'errorCode' => \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT_INVALID,
                 'contactField' => 'emailAddress',
             ];
 
             return;
         }
 
-        $filteredShippingContact = $data[PropertiesDictionary::SHIPPING_CONTACT];
+        $filteredShippingContact = $data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT];
         $this->shippingAddress = $this->completeAddress(
             $filteredShippingContact,
-            PropertiesDictionary::SHIPPING_CONTACT_INVALID
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT_INVALID
         );
-        $filteredbillingContact = $data[PropertiesDictionary::BILLING_CONTACT];
+        $filteredbillingContact = $data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::BILLING_CONTACT];
         $this->billingAddress = $this->completeAddress(
             $filteredbillingContact,
-            PropertiesDictionary::BILLING_CONTACT_INVALID
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::BILLING_CONTACT_INVALID
         );
         $this->updateShippingMethod($data);
     }
@@ -268,7 +268,7 @@ class ApplePayDataObjectHttp
             !$this->addressHasRequiredFieldsValues(
                 $contactInfo,
                 $required,
-                PropertiesDictionary::SHIPPING_CONTACT_INVALID
+                \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT_INVALID
             )
         ) {
             return [];
@@ -369,8 +369,8 @@ class ApplePayDataObjectHttp
         $this->resetErrors();
         $requiredFields = $requiredProductFields;
         if (
-            isset($data[PropertiesDictionary::CALLER_PAGE])
-            && $data[PropertiesDictionary::CALLER_PAGE] === 'cart'
+            isset($data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CALLER_PAGE])
+            && $data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CALLER_PAGE] === 'cart'
         ) {
             $requiredFields = $requiredCartFields;
         }
@@ -400,12 +400,12 @@ class ApplePayDataObjectHttp
     {
         if (
             array_key_exists(
-                PropertiesDictionary::SHIPPING_METHOD,
+                \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_METHOD,
                 $data
             )
         ) {
             $this->shippingMethod = filter_var_array(
-                $data[PropertiesDictionary::SHIPPING_METHOD],
+                $data[\Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_METHOD],
                 FILTER_SANITIZE_SPECIAL_CHARS
             );
         }
@@ -477,28 +477,28 @@ class ApplePayDataObjectHttp
     public function getFilteredRequestData()
     {
         return filter_input_array(INPUT_POST, [
-            PropertiesDictionary::CALLER_PAGE => FILTER_SANITIZE_SPECIAL_CHARS,
-            PropertiesDictionary::VALIDATION_URL => FILTER_SANITIZE_SPECIAL_CHARS,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::CALLER_PAGE => FILTER_SANITIZE_SPECIAL_CHARS,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::VALIDATION_URL => FILTER_SANITIZE_SPECIAL_CHARS,
             'woocommerce-process-checkout-nonce' => FILTER_SANITIZE_SPECIAL_CHARS,
-            PropertiesDictionary::NEED_SHIPPING => FILTER_VALIDATE_BOOLEAN,
-            PropertiesDictionary::SIMPLIFIED_CONTACT => [
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::NEED_SHIPPING => FILTER_VALIDATE_BOOLEAN,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SIMPLIFIED_CONTACT => [
                 'filter' => FILTER_SANITIZE_SPECIAL_CHARS,
                 'flags' => FILTER_REQUIRE_ARRAY,
             ],
-            PropertiesDictionary::SHIPPING_CONTACT => [
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_CONTACT => [
                 'filter' => FILTER_SANITIZE_SPECIAL_CHARS,
                 'flags' => FILTER_REQUIRE_ARRAY,
             ],
-            PropertiesDictionary::BILLING_CONTACT => [
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::BILLING_CONTACT => [
                 'filter' => FILTER_SANITIZE_SPECIAL_CHARS,
                 'flags' => FILTER_REQUIRE_ARRAY,
             ],
-            PropertiesDictionary::SHIPPING_METHOD => [
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::SHIPPING_METHOD => [
                 'filter' => FILTER_SANITIZE_SPECIAL_CHARS,
                 'flags' => FILTER_REQUIRE_ARRAY,
             ],
-            PropertiesDictionary::PRODUCT_ID => FILTER_SANITIZE_NUMBER_INT,
-            PropertiesDictionary::PRODUCT_QUANTITY => FILTER_SANITIZE_NUMBER_INT,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::PRODUCT_ID => FILTER_SANITIZE_NUMBER_INT,
+            \Mollie\WooCommerce\Buttons\ApplePayButton\PropertiesDictionary::PRODUCT_QUANTITY => FILTER_SANITIZE_NUMBER_INT,
         ]);
     }
 }

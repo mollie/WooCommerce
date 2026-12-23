@@ -6,7 +6,7 @@ namespace Mollie\WooCommerce\PaymentMethods;
 
 use WC_Order;
 
-class Banktransfer extends AbstractPaymentMethod implements PaymentMethodI
+class Banktransfer extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     /**
      * @var int

@@ -9,9 +9,9 @@ namespace Mollie\WooCommerce\Payment;
 use Mollie\WooCommerce\ExpressComponent\Rules\StartOrderDecision;
 use Mollie\WooCommerce\Payment\Rules\CancelUnpaidSchedule;
 use Mollie\WooCommerce\Payment\Rules\WebhookGuards;
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\Resources\Refund;
 use Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler;
@@ -25,8 +25,8 @@ use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use RuntimeException;
 use WC_Order;
 
@@ -210,10 +210,10 @@ class PaymentModule implements ServiceModule, ExecutableModule
         if (!$order->has_status('pending')) {
             return;
         }
-        $mollieOrderService = $this->container->get(MollieOrderService::class);
+        $mollieOrderService = $this->container->get(\Mollie\WooCommerce\Payment\MollieOrderService::class);
         try {
             $checked = $mollieOrderService->doPaymentForOrder($order);
-        } catch (OrderLockTimeout) {
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout) {
             // Not known to be unpaid; the next run looks again.
             return;
         } catch (MollieCallFailed $failure) {
@@ -228,7 +228,7 @@ class PaymentModule implements ServiceModule, ExecutableModule
                 return;
             }
         }
-        if ($this->container->get(ProcessRecordStore::class)->read($order)->hasOpen(WebhookGuards::AMOUNT_MISMATCH)) {
+        if ($this->container->get(\Mollie\WooCommerce\Payment\ProcessRecordStore::class)->read($order)->hasOpen(WebhookGuards::AMOUNT_MISMATCH)) {
             // Mollie took money that does not pay the total; the merchant settles it, the sweep must not cancel it.
             return;
         }
@@ -338,10 +338,10 @@ class PaymentModule implements ServiceModule, ExecutableModule
         if (!$order->has_status('failed')) {
             return $order;
         }
-        $mollieOrderService = $this->container->get(MollieOrderService::class);
+        $mollieOrderService = $this->container->get(\Mollie\WooCommerce\Payment\MollieOrderService::class);
         try {
             $mollieOrderService->doPaymentForOrder($order, '', true);
-        } catch (OrderLockTimeout) {
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout) {
             // Locked by another request: the lock logged it, the order is shown as it is.
             return $order;
         } catch (MollieCallFailed $failure) {

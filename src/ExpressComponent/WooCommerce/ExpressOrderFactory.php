@@ -9,11 +9,11 @@ use WC_Order;
 
 class ExpressOrderFactory
 {
-    private PendingExpressOrders $pending;
+    private \Mollie\WooCommerce\ExpressComponent\WooCommerce\PendingExpressOrders $pending;
 
-    public function __construct(?PendingExpressOrders $pending = null)
+    public function __construct(?\Mollie\WooCommerce\ExpressComponent\WooCommerce\PendingExpressOrders $pending = null)
     {
-        $this->pending = $pending ?? new PendingExpressOrders();
+        $this->pending = $pending ?? new \Mollie\WooCommerce\ExpressComponent\WooCommerce\PendingExpressOrders();
     }
 
     /**

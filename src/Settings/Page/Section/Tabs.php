@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Settings\Page\Section;
 
-class Tabs extends AbstractSection
+class Tabs extends \Mollie\WooCommerce\Settings\Page\Section\AbstractSection
 {
     public function config(): array
     {

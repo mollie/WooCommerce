@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Components;
 
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
-use Psr\Container\ContainerInterface;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Psr\Container\ContainerInterface;
 
 class ComponentsModule implements ServiceModule
 {

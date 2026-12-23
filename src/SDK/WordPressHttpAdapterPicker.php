@@ -15,7 +15,7 @@ class WordPressHttpAdapterPicker implements MollieHttpAdapterPickerInterface
     public function pickHttpAdapter($httpClient)
     {
         if ($httpClient === null) {
-            return new WordPressHttpAdapter();
+            return new \Mollie\WooCommerce\SDK\WordPressHttpAdapter();
         }
         return $httpClient;
     }

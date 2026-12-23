@@ -36,7 +36,7 @@ namespace Mollie\WooCommerce\Activation\Migrations;
  * the relevant key is already absent, so a manual replay (or a downgrade-then-
  * upgrade cycle) produces no further writes. `display_logo` is never touched.
  */
-class PaymentMethodSettingsMigrator implements MigratorInterface
+class PaymentMethodSettingsMigrator implements \Mollie\WooCommerce\Activation\Migrations\MigratorInterface
 {
     public function targetVersion(): string
     {

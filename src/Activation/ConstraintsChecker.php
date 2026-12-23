@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Activation;
 
-use Inpsyde\EnvironmentChecker\Constraints\ExtensionConstraint;
-use Inpsyde\EnvironmentChecker\Constraints\PhpConstraint;
-use Inpsyde\EnvironmentChecker\Constraints\PluginConstraint;
-use Inpsyde\EnvironmentChecker\Constraints\WordPressConstraint;
-use Inpsyde\EnvironmentChecker\ConstraintsCollectionFactory;
-use Inpsyde\EnvironmentChecker\EnvironmentChecker;
-use Inpsyde\EnvironmentChecker\Exception\ConstraintFailedException;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\ExtensionConstraint;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\PhpConstraint;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\PluginConstraint;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\WordPressConstraint;
+use Mollie\Inpsyde\EnvironmentChecker\ConstraintsCollectionFactory;
+use Mollie\Inpsyde\EnvironmentChecker\EnvironmentChecker;
+use Mollie\Inpsyde\EnvironmentChecker\Exception\ConstraintFailedException;
 use Mollie\WooCommerce\Notice\AdminNotice;
 use Mollie\WooCommerce\Notice\NoticeInterface;
 
@@ -72,7 +72,7 @@ class ConstraintsChecker
                 $this->showNotice($errors);
             });
 
-            $disabler = new PluginDisabler(
+            $disabler = new \Mollie\WooCommerce\Activation\PluginDisabler(
                 'mollie-payments-for-woocommerce',
                 'mollie_wc_plugin_init'
             );

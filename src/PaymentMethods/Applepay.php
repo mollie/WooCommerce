@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Mollie\WooCommerce\PaymentMethods;
 
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressDefaults;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
-class Applepay extends AbstractPaymentMethod implements PaymentMethodI
+class Applepay extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     protected function getConfig(): array
     {

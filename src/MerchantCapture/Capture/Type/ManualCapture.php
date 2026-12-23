@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mollie\WooCommerce\MerchantCapture\Capture\Type;
 
 use Mollie\WooCommerce\MerchantCapture\Capture\Action\CapturePayment;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
 class ManualCapture
 {

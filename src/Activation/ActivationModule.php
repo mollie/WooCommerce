@@ -7,17 +7,17 @@ declare(strict_types=1);
 namespace Mollie\WooCommerce\Activation;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 use Mollie\WooCommerce\Activation\Migrations\GooglePayButtonSettingsMigrator;
 use Mollie\WooCommerce\Activation\Migrations\MigratorInterface;
 use Mollie\WooCommerce\Activation\Migrations\PaymentMethodSettingsMigrator;
 use Mollie\WooCommerce\Activation\Migrations\VoucherTermMetaTranslationMigrator;
 use Mollie\WooCommerce\Notice\AdminNotice;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface;
 use Throwable;
 
 class ActivationModule implements ExecutableModule, ServiceModule

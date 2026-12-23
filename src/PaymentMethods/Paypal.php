@@ -6,9 +6,9 @@ namespace Mollie\WooCommerce\PaymentMethods;
 
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressDefaults;
 use Mollie\WooCommerce\Buttons\PayPalButton\DataToPayPal;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
-class Paypal extends AbstractPaymentMethod implements PaymentMethodI
+class Paypal extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     protected function getConfig(): array
     {

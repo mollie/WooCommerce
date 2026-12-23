@@ -14,7 +14,7 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Middleware
  */
-class OrderLinesMiddleware implements RequestMiddlewareInterface
+class OrderLinesMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * @var LineItemProvider The order lines handler (Orders API context).

@@ -42,7 +42,7 @@ final class FirstSight
             $gatewayId === null ? $method : null,
             self::billing($payment),
             $shipping,
-            ShippingLineFromPayment::decide($order, $payment)
+            \Mollie\WooCommerce\ExpressComponent\Rules\ShippingLineFromPayment::decide($order, $payment)
         );
     }
 
@@ -86,7 +86,7 @@ final class FirstSight
             $fields = array_merge($shipping->fields(), $fields);
         }
 
-        return AddressMapping::toWooCommerce($fields);
+        return \Mollie\WooCommerce\ExpressComponent\Rules\AddressMapping::toWooCommerce($fields);
     }
 
     /**
@@ -94,6 +94,6 @@ final class FirstSight
      */
     private static function address(?MollieAddress $address): array
     {
-        return $address === null ? [] : AddressMapping::toWooCommerce($address->fields());
+        return $address === null ? [] : \Mollie\WooCommerce\ExpressComponent\Rules\AddressMapping::toWooCommerce($address->fields());
     }
 }

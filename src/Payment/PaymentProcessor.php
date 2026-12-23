@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Payment;
 
-use Inpsyde\PaymentGateway\PaymentGateway;
-use Inpsyde\PaymentGateway\PaymentProcessorInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentGateway;
+use Mollie\Inpsyde\PaymentGateway\PaymentProcessorInterface;
 use Mollie\Api\Exceptions\ApiException;
 use Mollie\Api\Resources\Payment;
 use Mollie\WooCommerce\Log\EventLog;
@@ -18,7 +18,7 @@ use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Order;
 
 class PaymentProcessor implements PaymentProcessorInterface
@@ -55,7 +55,7 @@ class PaymentProcessor implements PaymentProcessorInterface
     protected $paymentCheckoutRedirectService;
     private PaymentGateway $gateway;
     private array $deprecatedGatewayInstances;
-    private MollieOrderService $mollieOrderService;
+    private \Mollie\WooCommerce\Payment\MollieOrderService $mollieOrderService;
     private EventLog $eventLog;
 
     /**
@@ -64,14 +64,14 @@ class PaymentProcessor implements PaymentProcessorInterface
     public function __construct(
         NoticeInterface $notice,
         Logger $logger,
-        PaymentFactory $paymentFactory,
+        \Mollie\WooCommerce\Payment\PaymentFactory $paymentFactory,
         Data $dataHelper,
         Api $apiHelper,
         Settings $settingsHelper,
         string $pluginId,
-        PaymentCheckoutRedirectService $paymentCheckoutRedirectService,
+        \Mollie\WooCommerce\Payment\PaymentCheckoutRedirectService $paymentCheckoutRedirectService,
         array $deprecatedGatewayInstances,
-        MollieOrderService $mollieOrderService,
+        \Mollie\WooCommerce\Payment\MollieOrderService $mollieOrderService,
         EventLog $eventLog
     ) {
 
@@ -280,7 +280,7 @@ class PaymentProcessor implements PaymentProcessorInterface
      * @throws ApiException
      */
     protected function processAsMollieOrder(
-        MollieOrder $paymentObject,
+        \Mollie\WooCommerce\Payment\MollieOrder $paymentObject,
         $order,
         $customer_id,
         $apiKey
@@ -539,7 +539,7 @@ class PaymentProcessor implements PaymentProcessorInterface
         // Record which gateway created this payment so a later method switch can be detected,
         // independently of the mutable WooCommerce _payment_method meta.
         if (isset($this->gateway)) {
-            MolliePaymentAttempt::rememberCreatingGateway($order, (string) $this->gateway->id);
+            \Mollie\WooCommerce\Payment\MolliePaymentAttempt::rememberCreatingGateway($order, (string) $this->gateway->id);
         }
 
         // Get correct Mollie Payment Object
@@ -957,7 +957,7 @@ class PaymentProcessor implements PaymentProcessorInterface
     {
         try {
             $this->mollieOrderService->doPaymentForOrder($order, $attemptId);
-        } catch (OrderLockTimeout | MollieCallFailed) {
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout | MollieCallFailed) {
             // Another request or the webhook applies the payment; the money is taken either way.
         }
 
@@ -1019,7 +1019,7 @@ class PaymentProcessor implements PaymentProcessorInterface
      */
     private function selectedGatewayDiffersFromCreatingGateway(WC_Order $order): bool
     {
-        $creatingGateway = MolliePaymentAttempt::creatingGateway($order);
+        $creatingGateway = \Mollie\WooCommerce\Payment\MolliePaymentAttempt::creatingGateway($order);
         if ($creatingGateway === '' || !isset($this->gateway)) {
             return false;
         }

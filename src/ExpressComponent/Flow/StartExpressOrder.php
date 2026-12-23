@@ -48,7 +48,7 @@ final class StartExpressOrder
     ) {
     }
 
-    public function start(string $submittedToken): ExpressOrderResult
+    public function start(string $submittedToken): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult
     {
         $started = microtime(true);
         $this->log->step(self::FLOW . '.started', ['entry' => 'submit']);
@@ -70,7 +70,7 @@ final class StartExpressOrder
     /**
      * @param-out bool $endedBadly
      */
-    private function startOrRefuse(string $submittedToken, bool &$endedBadly): ExpressOrderResult
+    private function startOrRefuse(string $submittedToken, bool &$endedBadly): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult
     {
         $session = $this->orderFacts->rememberedSession();
         if ($session === null) {
@@ -80,7 +80,7 @@ final class StartExpressOrder
         }
 
         try {
-            $result = $this->lock->withLock($session->expressRef(), function () use ($session, $submittedToken): ExpressOrderResult {
+            $result = $this->lock->withLock($session->expressRef(), function () use ($session, $submittedToken): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult {
                 return $this->startLocked($session, $submittedToken);
             });
             $endedBadly = false;
@@ -91,7 +91,7 @@ final class StartExpressOrder
         }
     }
 
-    private function startLocked(RememberedSession $session, string $submittedToken): ExpressOrderResult
+    private function startLocked(RememberedSession $session, string $submittedToken): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult
     {
         $order = $this->orderFacts->orderByRef($session->expressRef());
         $existing = $order instanceof WC_Order ? $this->orderFacts->fromOrder($order) : null;
@@ -109,7 +109,7 @@ final class StartExpressOrder
         if ($existing !== null) {
             $this->log->info('express.order.reused', ['order' => $existing->orderId(), 'session' => $session->sessionId()]);
 
-            return ExpressOrderResult::ok();
+            return \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult::ok();
         }
 
         return $this->create($session, $cart);
@@ -134,7 +134,7 @@ final class StartExpressOrder
         ]);
     }
 
-    private function create(RememberedSession $session, CartFacts $cart): ExpressOrderResult
+    private function create(RememberedSession $session, CartFacts $cart): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult
     {
         $reason = $this->factory->invalidCartReason();
         if ($reason !== null) {
@@ -185,7 +185,7 @@ final class StartExpressOrder
             'currency' => $total->currency(),
         ]);
 
-        return ExpressOrderResult::ok();
+        return \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult::ok();
     }
 
     /**
@@ -208,7 +208,7 @@ final class StartExpressOrder
         throw new \RuntimeException('No express wallet is visible.');
     }
 
-    private function refuse(?RememberedSession $session, string $code, int $httpStatus, ?string $reason = null): ExpressOrderResult
+    private function refuse(?RememberedSession $session, string $code, int $httpStatus, ?string $reason = null): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult
     {
         $fields = ['session' => $session === null ? '' : $session->sessionId(), 'reason' => $code];
         // Anyone can cause a refusal: only a failed creation is a warning.
@@ -218,6 +218,6 @@ final class StartExpressOrder
             $this->log->info('express.order.refused', $fields);
         }
 
-        return ExpressOrderResult::refused($code, $httpStatus, $reason);
+        return \Mollie\WooCommerce\ExpressComponent\Flow\ExpressOrderResult::refused($code, $httpStatus, $reason);
     }
 }

@@ -67,7 +67,7 @@ final class OrderLock
             return $this->run($work);
         }
         if ((string) $taken !== '1') {
-            throw new OrderLockTimeout('The order is being processed by another request.');
+            throw new \Mollie\WooCommerce\Payment\OrderLockTimeout('The order is being processed by another request.');
         }
 
         try {
@@ -98,7 +98,7 @@ final class OrderLock
 
                 return $this->runObserved($orderId, $work);
             });
-        } catch (OrderLockTimeout $timeout) {
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout $timeout) {
             $this->log?->warning('order.lock_timeout', [
                 'order' => $orderId,
                 'ms' => $this->msBetween($started, microtime(true)),

@@ -7,12 +7,12 @@ declare(strict_types=1);
 namespace Mollie\WooCommerce\Gateway;
 
 use Automattic\WooCommerce\Internal\DataStores\Orders\CustomOrdersTableController;
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ExtendingModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
-use Inpsyde\PaymentGateway\PaymentGateway;
-use Inpsyde\PaymentGateway\PaymentMethodServiceProviderTrait;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ExtendingModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\PaymentGateway\PaymentGateway;
+use Mollie\Inpsyde\PaymentGateway\PaymentMethodServiceProviderTrait;
 use Mollie\WooCommerce\BlockService\CheckoutBlockService;
 use Mollie\WooCommerce\Buttons\ApplePayButton\ApplePayDirectHandler;
 use Mollie\WooCommerce\Buttons\PayPalButton\PayPalButtonHandler;
@@ -25,7 +25,7 @@ use Mollie\WooCommerce\PaymentMethods\PaymentMethodI;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Shared\GatewaySurchargeHandler;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
 class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
 {
@@ -119,8 +119,8 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
         // Set order to paid and processed when eventually completed without Mollie
         add_action('woocommerce_payment_complete', [$this, 'setOrderPaidByOtherGateway'], 10, 1);
 
-        $surchargeService = $container->get(Surcharge::class);
-        assert($surchargeService instanceof Surcharge);
+        $surchargeService = $container->get(\Mollie\WooCommerce\Gateway\Surcharge::class);
+        assert($surchargeService instanceof \Mollie\WooCommerce\Gateway\Surcharge);
         $this->gatewaySurchargeHandling($surchargeService);
 
         add_action('woocommerce_after_register_post_type', function () use ($container) {
@@ -389,7 +389,7 @@ class GatewayModule implements ServiceModule, ExecutableModule, ExtendingModule
         );
     }
 
-    public function gatewaySurchargeHandling(Surcharge $surcharge)
+    public function gatewaySurchargeHandling(\Mollie\WooCommerce\Gateway\Surcharge $surcharge)
     {
         new GatewaySurchargeHandler($surcharge);
     }

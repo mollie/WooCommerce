@@ -108,7 +108,7 @@ class ExpressFactsBuilder
             if (mollieWooCommerceIsGatewayEnabled($settingsOption, 'enabled')) {
                 $enabled[] = $gatewayId;
             }
-            $onByDefault = ExpressDefaults::onByDefault($gatewayId);
+            $onByDefault = \Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressDefaults::onByDefault($gatewayId);
             if (ExpressSwitch::effective($this->storedSwitch($stored, $row['checkoutSetting']), $onByDefault)) {
                 $expressOnCheckout[] = $gatewayId;
             }

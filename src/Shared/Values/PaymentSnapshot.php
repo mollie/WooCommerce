@@ -16,13 +16,13 @@ final class PaymentSnapshot
         private string $id,
         private string $status,
         private ?string $method,
-        private Money $amount,
+        private \Mollie\WooCommerce\Shared\Values\Money $amount,
         private string $mode = 'live',
         private ?string $expressRef = null,
-        private ?MollieAddress $billingAddress = null,
-        private ?MollieAddress $shippingAddress = null,
+        private ?\Mollie\WooCommerce\Shared\Values\MollieAddress $billingAddress = null,
+        private ?\Mollie\WooCommerce\Shared\Values\MollieAddress $shippingAddress = null,
         private ?string $wallet = null,
-        private ?ShippingFee $shippingFee = null,
+        private ?\Mollie\WooCommerce\Shared\Values\ShippingFee $shippingFee = null,
         private int $orderId = 0
     ) {
     }
@@ -42,7 +42,7 @@ final class PaymentSnapshot
         return $this->method;
     }
 
-    public function amount(): Money
+    public function amount(): \Mollie\WooCommerce\Shared\Values\Money
     {
         return $this->amount;
     }
@@ -57,12 +57,12 @@ final class PaymentSnapshot
         return $this->expressRef;
     }
 
-    public function billingAddress(): ?MollieAddress
+    public function billingAddress(): ?\Mollie\WooCommerce\Shared\Values\MollieAddress
     {
         return $this->billingAddress;
     }
 
-    public function shippingAddress(): ?MollieAddress
+    public function shippingAddress(): ?\Mollie\WooCommerce\Shared\Values\MollieAddress
     {
         return $this->shippingAddress;
     }
@@ -72,7 +72,7 @@ final class PaymentSnapshot
         return $this->wallet;
     }
 
-    public function shippingFee(): ?ShippingFee
+    public function shippingFee(): ?\Mollie\WooCommerce\Shared\Values\ShippingFee
     {
         return $this->shippingFee;
     }

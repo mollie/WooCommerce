@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 /**
  * ServiceKeyGenerator is a utility class for generating unique service keys

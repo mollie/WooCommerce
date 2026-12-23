@@ -9,7 +9,7 @@ use Mollie\WooCommerce\Payment\MollieOrderService;
 use Mollie\WooCommerce\SDK\MollieCallFailed;
 use Mollie\WooCommerce\Settings\Webhooks\WebhookTestService;
 use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
-use Psr\Log\LoggerInterface;
+use Mollie\Psr\Log\LoggerInterface;
 use WP_REST_Request;
 
 class RestApi
@@ -19,7 +19,7 @@ class RestApi
     private MollieOrderService $mollieOrderService;
     private LoggerInterface $logger;
     private WebhookTestService $webhookTestService;
-    private WebhookSecret $webhookSecret;
+    private \Mollie\WooCommerce\Payment\Webhooks\WebhookSecret $webhookSecret;
     private EventLog $log;
     private ResolveExpressPayment $resolveExpressPayment;
 
@@ -37,7 +37,7 @@ class RestApi
         MollieOrderService $mollieOrderService,
         LoggerInterface $logger,
         WebhookTestService $webhookTestService,
-        WebhookSecret $webhookSecret,
+        \Mollie\WooCommerce\Payment\Webhooks\WebhookSecret $webhookSecret,
         EventLog $log,
         ResolveExpressPayment $resolveExpressPayment
     ) {
@@ -163,7 +163,7 @@ class RestApi
         }
         $this->log->info('webhook.received', ['mollie_id' => (string) $transactionID]);
 
-        $orders = WebhookOrderLookup::find((string) $transactionID);
+        $orders = \Mollie\WooCommerce\Payment\Webhooks\WebhookOrderLookup::find((string) $transactionID);
 
         if (! $orders) {
             try {

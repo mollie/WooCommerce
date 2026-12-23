@@ -13,7 +13,7 @@ class ApplePayExpressButton extends AbstractExpressButton
      */
     protected $ajaxRequests;
 
-    public function __construct(AppleAjaxRequests $ajaxRequests)
+    public function __construct(\Mollie\WooCommerce\Buttons\ApplePayButton\AppleAjaxRequests $ajaxRequests)
     {
         $this->ajaxRequests = $ajaxRequests;
     }

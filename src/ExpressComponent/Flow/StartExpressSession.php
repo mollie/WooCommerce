@@ -50,7 +50,7 @@ final class StartExpressSession
     ) {
     }
 
-    public function start(string $surface, string $callerAddress): ExpressSessionResult
+    public function start(string $surface, string $callerAddress): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult
     {
         $cart = $this->cartFacts->fromCart() ?? new CartFacts([], false, false, false);
         $shop = $this->expressFacts->shopFacts();
@@ -81,7 +81,7 @@ final class StartExpressSession
             if ($fits) {
                 $this->log->info('express.session.reused', ['session' => $remembered['id'], 'surface' => $surface]);
 
-                return ExpressSessionResult::started($remembered['token'], gmdate('c', $remembered['expiresAt']));
+                return \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult::started($remembered['token'], gmdate('c', $remembered['expiresAt']));
             }
             $this->store->forget();
         }
@@ -98,7 +98,7 @@ final class StartExpressSession
         return $this->create($cart, $fingerprint, $account, $shop->mode(), $surface);
     }
 
-    private function create(CartFacts $cart, string $fingerprint, string $account, string $mode, string $surface): ExpressSessionResult
+    private function create(CartFacts $cart, string $fingerprint, string $account, string $mode, string $surface): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult
     {
         $attempt = $this->store->nextAttempt();
         $customer = $this->store->customerKey();
@@ -146,12 +146,12 @@ final class StartExpressSession
                 // The legacy buttons take the surface back on the next page load.
                 $this->support->markUnsupported($account);
 
-                return ExpressSessionResult::refused('express_unsupported', 502);
+                return \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult::refused('express_unsupported', 502);
             }
 
             return $refusal === SessionRefusal::REFUSED
-                ? ExpressSessionResult::refused('session_refused', 502)
-                : ExpressSessionResult::refused('mollie_unavailable', 503);
+                ? \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult::refused('session_refused', 502)
+                : \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult::refused('mollie_unavailable', 503);
         }
 
         $this->snapshot->attachSession($secret, $session->id(), $expiresAt);
@@ -166,7 +166,7 @@ final class StartExpressSession
             'ms' => $this->msSince($started),
         ]);
 
-        return ExpressSessionResult::started($session->clientAccessToken(), $session->expiresAt());
+        return \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult::started($session->clientAccessToken(), $session->expiresAt());
     }
 
     private function orderSettled(string $ref): bool
@@ -176,12 +176,12 @@ final class StartExpressSession
         return $order !== null && !$this->orderFacts->fromOrder($order)->needsPayment();
     }
 
-    private function refuse(string $surface, string $reason, int $httpStatus): ExpressSessionResult
+    private function refuse(string $surface, string $reason, int $httpStatus): \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult
     {
         // Anyone can cause a refusal: info, not a warning.
         $this->log->info('express.session.refused', ['surface' => $surface, 'reason' => $reason]);
 
-        return ExpressSessionResult::refused($reason, $httpStatus);
+        return \Mollie\WooCommerce\ExpressComponent\Flow\ExpressSessionResult::refused($reason, $httpStatus);
     }
 
     private function msSince(float $started): int

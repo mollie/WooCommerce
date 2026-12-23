@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Mollie\WooCommerce\Log;
 
 use InvalidArgumentException;
-use Psr\Log\AbstractLogger;
-use Psr\Log\LoggerTrait;
-use Psr\Log\LogLevel;
+use Mollie\Psr\Log\AbstractLogger;
+use Mollie\Psr\Log\LoggerTrait;
+use Mollie\Psr\Log\LogLevel;
 
 class WcPsrLoggerAdapter extends AbstractLogger
 {

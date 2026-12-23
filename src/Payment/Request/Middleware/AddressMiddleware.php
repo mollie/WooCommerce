@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Payment\Request\Middleware;
 
-use libphonenumber\NumberParseException;
-use libphonenumber\PhoneNumberFormat;
-use libphonenumber\PhoneNumberUtil;
+use Mollie\libphonenumber\NumberParseException;
+use Mollie\libphonenumber\PhoneNumberFormat;
+use Mollie\libphonenumber\PhoneNumberUtil;
 use Mollie\WooCommerce\Shared\FieldConstants;
 use stdClass;
 use WC_Order;
@@ -18,7 +18,7 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Middleware
  */
-class AddressMiddleware implements RequestMiddlewareInterface
+class AddressMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     public const MAXIMAL_LENGTH_ADDRESS = 100;
     public const MAXIMAL_LENGTH_POSTALCODE = 20;

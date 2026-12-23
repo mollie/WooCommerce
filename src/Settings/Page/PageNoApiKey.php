@@ -9,7 +9,7 @@ use Mollie\WooCommerce\Settings\Page\Section\Header;
 use Mollie\WooCommerce\Settings\Page\Section\InstructionsNotConnected;
 use Mollie\WooCommerce\Settings\Page\Section\Notices;
 
-class PageNoApiKey extends AbstractPage
+class PageNoApiKey extends \Mollie\WooCommerce\Settings\Page\AbstractPage
 {
     public static function isTab(): bool
     {

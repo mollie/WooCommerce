@@ -1,11 +1,11 @@
 <?php
 
-namespace Inpsyde\EnvironmentChecker;
+namespace Mollie\Inpsyde\EnvironmentChecker;
 
-use Inpsyde\EnvironmentChecker\Constraints\AbstractVersionConstraint;
-use Inpsyde\EnvironmentChecker\Constraints\ConstraintInterface;
-use Inpsyde\EnvironmentChecker\Exception\ConstraintFailedException;
-use Inpsyde\EnvironmentChecker\Exception\ConstraintFailedExceptionInterface;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\AbstractVersionConstraint;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\ConstraintInterface;
+use Mollie\Inpsyde\EnvironmentChecker\Exception\ConstraintFailedException;
+use Mollie\Inpsyde\EnvironmentChecker\Exception\ConstraintFailedExceptionInterface;
 
 class EnvironmentChecker implements ConstraintInterface {
 

@@ -12,9 +12,9 @@ use WC_Order_Item;
 use WC_Order_Item_Fee;
 use WC_Tax;
 
-class PaymentLines implements LineItemProvider
+class PaymentLines implements \Mollie\WooCommerce\Payment\LineItems\LineItemProvider
 {
-    use LineItemPriceCalculationTrait;
+    use \Mollie\WooCommerce\Payment\LineItems\LineItemPriceCalculationTrait;
 
     /**
      * Formatted order lines.

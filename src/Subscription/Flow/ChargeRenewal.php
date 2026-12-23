@@ -42,7 +42,7 @@ final class ChargeRenewal
      * @param callable(): array<string, mixed> $requestData Builds the payment request; called only when the renewal is charged.
      *                                                      What it throws reaches the caller with nothing written.
      */
-    public function run(int $renewalOrderId, string $customerId, string $methodTitle, callable $requestData): RenewalChargeOutcome
+    public function run(int $renewalOrderId, string $customerId, string $methodTitle, callable $requestData): \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome
     {
         $started = microtime(true);
         $this->log->step(self::FLOW . '.started', ['order' => $renewalOrderId, 'entry' => 'schedule']);
@@ -50,29 +50,29 @@ final class ChargeRenewal
         try {
             $outcome = $this->lock->withFreshOrder(
                 $renewalOrderId,
-                fn (WC_Order $order): RenewalChargeOutcome => $this->chargeOnce($order, $customerId, $methodTitle, $requestData)
+                fn (WC_Order $order): \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome => $this->chargeOnce($order, $customerId, $methodTitle, $requestData)
             );
             $result = $outcome->kind();
 
             return $outcome;
         } catch (OrderLockTimeout) {
-            $result = RenewalChargeOutcome::BUSY;
+            $result = \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::BUSY;
 
-            return RenewalChargeOutcome::busy();
+            return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::busy();
         } finally {
             $this->log->step(self::FLOW . '.finished', [
                 'order' => $renewalOrderId,
                 'result' => $result,
                 'ms' => (int) round((microtime(true) - $started) * 1000),
             ]);
-            $this->log->flush(in_array($result, [self::FAILED, RenewalChargeOutcome::UNKNOWN, RenewalChargeOutcome::NOT_RECORDED, RenewalChargeOutcome::UNVERIFIED], true));
+            $this->log->flush(in_array($result, [self::FAILED, \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::UNKNOWN, \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::NOT_RECORDED, \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::UNVERIFIED], true));
         }
     }
 
     /**
      * @param callable(): array<string, mixed> $requestData
      */
-    private function chargeOnce(WC_Order $order, string $customerId, string $methodTitle, callable $requestData): RenewalChargeOutcome
+    private function chargeOnce(WC_Order $order, string $customerId, string $methodTitle, callable $requestData): \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome
     {
         [$linkedStatus, $linkedOwn, $linkedReadFailed] = $this->readLinked($order);
 
@@ -115,7 +115,7 @@ final class ChargeRenewal
             return $this->adopt($order, $found);
         }
         if ($verdict !== RenewalChargeDecision::CHARGE) {
-            return RenewalChargeOutcome::skipped();
+            return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::skipped();
         }
 
         return $this->charge($order, $methodTitle, $requestData());
@@ -147,7 +147,7 @@ final class ChargeRenewal
      * A renewal left pending ends the WooCommerce Subscriptions retries, so it fails and the next retry asks Mollie again.
      * A payment already under way still settles the order through its webhook.
      */
-    private function failUnverified(WC_Order $order, string $methodTitle, bool $linkedReadFailed): RenewalChargeOutcome
+    private function failUnverified(WC_Order $order, string $methodTitle, bool $linkedReadFailed): \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome
     {
         $this->log->warning('renewal.unverified', [
             'order' => $order->get_id(),
@@ -159,13 +159,13 @@ final class ChargeRenewal
             __('Mollie could not be checked for an earlier charge of this renewal, so it was not charged. Mollie is checked again before this renewal is charged.', 'mollie-payments-for-woocommerce')
         );
 
-        return RenewalChargeOutcome::unverified();
+        return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::unverified();
     }
 
     /**
      * The note tells the merchant why a failed renewal order was not charged again.
      */
-    private function adopt(WC_Order $order, Payment $found): RenewalChargeOutcome
+    private function adopt(WC_Order $order, Payment $found): \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome
     {
         if ($this->linkThenCloseAttempt($order, $found)) {
             $order->add_order_note(sprintf(
@@ -175,13 +175,13 @@ final class ChargeRenewal
             ));
         }
 
-        return RenewalChargeOutcome::adopted();
+        return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::adopted();
     }
 
     /**
      * @param array<string, mixed> $data
      */
-    private function charge(WC_Order $order, string $methodTitle, array $data): RenewalChargeOutcome
+    private function charge(WC_Order $order, string $methodTitle, array $data): \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome
     {
         $record = $this->records->read($order);
         $attempt = $record->attempts(self::COMMAND) + 1;
@@ -189,7 +189,7 @@ final class ChargeRenewal
         $this->records->write($order, $record->withAttempts(self::COMMAND, $attempt)->withInFlight(self::COMMAND, $attempt));
         $order->save();
         if ($this->records->read($this->reread($order))->inFlight(self::COMMAND) !== $attempt) {
-            return RenewalChargeOutcome::notRecorded();
+            return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::notRecorded();
         }
 
         $key = IdempotencyKey::for(self::INTENT, ['order' => $order->get_id(), 'attempt' => $attempt]);
@@ -200,7 +200,7 @@ final class ChargeRenewal
                 $this->closeAttempt($order);
                 $this->markFailed($order, $methodTitle, $failed->refusal());
 
-                return RenewalChargeOutcome::refused();
+                return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::refused();
             }
             $this->log->warning('renewal.outcome_unknown', ['order' => $order->get_id(), 'key' => $key, 'kind' => $failed->kind()]);
             $this->markFailed(
@@ -209,12 +209,12 @@ final class ChargeRenewal
                 __('Mollie did not answer, so the outcome is unknown. Mollie is asked about it before this renewal is charged again.', 'mollie-payments-for-woocommerce')
             );
 
-            return RenewalChargeOutcome::unknown();
+            return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::unknown();
         }
 
         $this->linkThenCloseAttempt($order, $payment);
 
-        return RenewalChargeOutcome::created($payment);
+        return \Mollie\WooCommerce\Subscription\Flow\RenewalChargeOutcome::created($payment);
     }
 
     /**

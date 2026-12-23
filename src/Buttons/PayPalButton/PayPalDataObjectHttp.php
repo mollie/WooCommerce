@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Buttons\PayPalButton;
 
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 
 class PayPalDataObjectHttp
 {
@@ -75,11 +75,11 @@ class PayPalDataObjectHttp
             return;
         }
         $data = filter_var_array($_POST, FILTER_SANITIZE_SPECIAL_CHARS);
-        $data[PropertiesDictionary::CALLER_PAGE] = $callerPage;
+        $data[\Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::CALLER_PAGE] = $callerPage;
         $this->updateRequiredData(
             $data,
-            PropertiesDictionary::CREATE_ORDER_SINGLE_PROD_REQUIRED_FIELDS,
-            PropertiesDictionary::CREATE_ORDER_CART_REQUIRED_FIELDS
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::CREATE_ORDER_SINGLE_PROD_REQUIRED_FIELDS,
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::CREATE_ORDER_CART_REQUIRED_FIELDS
         );
     }
 
@@ -120,10 +120,10 @@ class PayPalDataObjectHttp
     protected function assignDataObjectValues(array $data)
     {
         $allowedKeys = [
-            PropertiesDictionary::NONCE,
-            PropertiesDictionary::PRODUCT_QUANTITY,
-            PropertiesDictionary::PRODUCT_ID,
-            PropertiesDictionary::NEED_SHIPPING,
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::NONCE,
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::PRODUCT_QUANTITY,
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::PRODUCT_ID,
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::NEED_SHIPPING,
         ];
         foreach ($data as $key => $value) {
             if (in_array($key, $allowedKeys)) {
@@ -142,10 +142,10 @@ class PayPalDataObjectHttp
     protected function filterType($value)
     {
         $filterInt = [
-            PropertiesDictionary::PRODUCT_QUANTITY,
-            PropertiesDictionary::PRODUCT_ID,
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::PRODUCT_QUANTITY,
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::PRODUCT_ID,
         ];
-        $filterBoolean = [PropertiesDictionary::NEED_SHIPPING];
+        $filterBoolean = [\Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::NEED_SHIPPING];
         switch ($value) {
             case in_array($value, $filterInt):
                 return FILTER_SANITIZE_NUMBER_INT;
@@ -166,8 +166,8 @@ class PayPalDataObjectHttp
         $this->resetErrors();
         $requiredFields = $requiredProductFields;
         if (
-            isset($data[PropertiesDictionary::CALLER_PAGE])
-            && $data[PropertiesDictionary::CALLER_PAGE] === 'cart'
+            isset($data[\Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::CALLER_PAGE])
+            && $data[\Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::CALLER_PAGE] === 'cart'
         ) {
             $requiredFields = $requiredCartFields;
         }

@@ -11,7 +11,7 @@ use Mollie\WooCommerce\Settings\Page\Section\InstructionsConnected;
 use Mollie\WooCommerce\Settings\Page\Section\Notices;
 use Mollie\WooCommerce\Settings\Page\Section\Tabs;
 
-class PageApiKeys extends AbstractPage
+class PageApiKeys extends \Mollie\WooCommerce\Settings\Page\AbstractPage
 {
     public static function isTab(): bool
     {

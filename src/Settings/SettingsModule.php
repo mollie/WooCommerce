@@ -6,9 +6,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Settings;
 
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 use Mollie\WooCommerce\Notice\AdminNotice;
 use Mollie\WooCommerce\Payment\Webhooks\WebhookSecret;
 use Mollie\WooCommerce\SDK\Api;
@@ -16,8 +16,8 @@ use Mollie\WooCommerce\Settings\Webhooks\WebhookTestService;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Shared\Status;
 use Mollie\WooCommerce\Uninstall\CleanDb;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 
 class SettingsModule implements ServiceModule, ExecutableModule
 {
@@ -47,7 +47,7 @@ class SettingsModule implements ServiceModule, ExecutableModule
     public function services(): array
     {
         return [
-            'settings.settings_helper' => static function (ContainerInterface $container): Settings {
+            'settings.settings_helper' => static function (ContainerInterface $container): \Mollie\WooCommerce\Settings\Settings {
                 $pluginId = $container->get('shared.plugin_id');
                 $pluginUrl = $container->get('shared.plugin_url');
                 $statusHelper = $container->get('shared.status_helper');
@@ -57,7 +57,7 @@ class SettingsModule implements ServiceModule, ExecutableModule
                 assert($apiHelper instanceof Api);
                 $cleanDb = $container->get(CleanDb::class);
                 assert($cleanDb instanceof CleanDb);
-                return new Settings(
+                return new \Mollie\WooCommerce\Settings\Settings(
                     $pluginId,
                     $statusHelper,
                     $pluginVersion,
@@ -74,12 +74,12 @@ class SettingsModule implements ServiceModule, ExecutableModule
                 $pluginId = $container->get('shared.plugin_id');
                 $pluginPath = $container->get('shared.plugin_path');
                 $settings = $container->get('settings.settings_helper');
-                assert($settings instanceof Settings);
+                assert($settings instanceof \Mollie\WooCommerce\Settings\Settings);
                 return new Data($apiHelper, $logger, $pluginId, $settings, $pluginPath);
             },
             'settings.IsTestModeEnabled' => static function (ContainerInterface $container): bool {
                 $settingsHelper = $container->get('settings.settings_helper');
-                assert($settingsHelper instanceof Settings);
+                assert($settingsHelper instanceof \Mollie\WooCommerce\Settings\Settings);
                 return $settingsHelper->isTestModeEnabled();
             },
             'settings.IsDebugEnabled' => static function (): bool {
@@ -114,7 +114,7 @@ class SettingsModule implements ServiceModule, ExecutableModule
                 assert($apiHelper instanceof Api);
 
                 $settingsHelper = $container->get('settings.settings_helper');
-                assert($settingsHelper instanceof Settings);
+                assert($settingsHelper instanceof \Mollie\WooCommerce\Settings\Settings);
 
                 $logger = $container->get(Logger::class);
                 assert($logger instanceof Logger);
@@ -136,7 +136,7 @@ class SettingsModule implements ServiceModule, ExecutableModule
     {
         $this->plugin_basename = $container->get('shared.plugin_file');
         $this->settingsHelper = $container->get('settings.settings_helper');
-        assert($this->settingsHelper instanceof Settings);
+        assert($this->settingsHelper instanceof \Mollie\WooCommerce\Settings\Settings);
         $this->isTestModeEnabled = $container->get('settings.IsTestModeEnabled');
         $this->dataHelper = $container->get('settings.data_helper');
         assert($this->dataHelper instanceof Data);
@@ -190,7 +190,7 @@ class SettingsModule implements ServiceModule, ExecutableModule
             add_filter(
                 'woocommerce_get_settings_pages',
                 function ($settings) use ($pluginPath, $pluginUrl, $container) {
-                    $settings[] = new MollieSettingsPage(
+                    $settings[] = new \Mollie\WooCommerce\Settings\MollieSettingsPage(
                         $this->settingsHelper,
                         $pluginPath,
                         $pluginUrl,

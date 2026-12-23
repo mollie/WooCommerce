@@ -115,10 +115,10 @@ class PaymentMethodsIconUrl
      */
     protected function enabledCreditcards(): array
     {
-        $optionLexem = PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS;
-        $creditcardsAvailable = PaymentMethodsIconUrl::AVAILABLE_CREDITCARD_ICONS;
-        $svgFileName = PaymentMethodsIconUrl::SVG_FILE_EXTENSION;
-        $iconEnabledOption = PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS_ENABLER;
+        $optionLexem = \Mollie\WooCommerce\PaymentMethods\PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS;
+        $creditcardsAvailable = \Mollie\WooCommerce\PaymentMethods\PaymentMethodsIconUrl::AVAILABLE_CREDITCARD_ICONS;
+        $svgFileName = \Mollie\WooCommerce\PaymentMethods\PaymentMethodsIconUrl::SVG_FILE_EXTENSION;
+        $iconEnabledOption = \Mollie\WooCommerce\PaymentMethods\PaymentMethodsIconUrl::MOLLIE_CREDITCARD_ICONS_ENABLER;
         $creditCardSettings = get_option('mollie_wc_gateway_creditcard_settings', false) ?: [];
         $enabled = isset($creditCardSettings[$iconEnabledOption])
             ? mollieWooCommerceStringToBoolOption($creditCardSettings[$iconEnabledOption])

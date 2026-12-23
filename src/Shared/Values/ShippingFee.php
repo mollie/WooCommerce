@@ -13,7 +13,7 @@ final class ShippingFee
     public function __construct(
         private string $reference,
         private string $label,
-        private Money $amount
+        private \Mollie\WooCommerce\Shared\Values\Money $amount
     ) {
     }
 
@@ -27,7 +27,7 @@ final class ShippingFee
         return $this->label;
     }
 
-    public function amount(): Money
+    public function amount(): \Mollie\WooCommerce\Shared\Values\Money
     {
         return $this->amount;
     }

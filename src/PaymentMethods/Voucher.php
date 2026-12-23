@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods;
 
-class Voucher extends AbstractPaymentMethod implements PaymentMethodI
+class Voucher extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     /**
      * @var string
@@ -77,7 +77,7 @@ class Voucher extends AbstractPaymentMethod implements PaymentMethodI
     public function addPaymentDetailsOrderNote($payment, \WC_Order $order): void
     {
         $details = $payment->_embedded->payments[0]->details ?? $payment->details ?? null;
-        if ($payment->method !== Constants::VOUCHER || $payment->status !== 'paid' || ! is_object($details)) {
+        if ($payment->method !== \Mollie\WooCommerce\PaymentMethods\Constants::VOUCHER || $payment->status !== 'paid' || ! is_object($details)) {
             return;
         }
         $applied = '';
@@ -173,11 +173,11 @@ class Voucher extends AbstractPaymentMethod implements PaymentMethodI
         }
 
         $localCategories = $product->get_meta(
-            $product->is_type('variation') ? 'voucher' : Voucher::MOLLIE_VOUCHER_CATEGORY_OPTION
+            $product->is_type('variation') ? 'voucher' : \Mollie\WooCommerce\PaymentMethods\Voucher::MOLLIE_VOUCHER_CATEGORY_OPTION
         );
         //support old setting in a string
         if ($localCategories && !is_array($localCategories)) {
-            if ($localCategories === Voucher::NO_CATEGORY) {
+            if ($localCategories === \Mollie\WooCommerce\PaymentMethods\Voucher::NO_CATEGORY) {
                 $localCategories = [];
             }
             $localCategories = [$localCategories];
@@ -202,14 +202,14 @@ class Voucher extends AbstractPaymentMethod implements PaymentMethodI
         if ($catTermIds) {
             $categoryCategories = [];
             foreach ($catTermIds as $catTermId) {
-                $metaCategory = get_term_meta($catTermId, Voucher::MOLLIE_VOUCHER_CATEGORY_OPTION, true);
+                $metaCategory = get_term_meta($catTermId, \Mollie\WooCommerce\PaymentMethods\Voucher::MOLLIE_VOUCHER_CATEGORY_OPTION, true);
                 // On WPML/WCML the underscore-prefixed key above is not copied to
                 // translated category terms, so in secondary languages fall back to
                 // the translation twin that WPML does propagate. See VoucherModule.
                 if (!$metaCategory) {
-                    $metaCategory = get_term_meta($catTermId, Voucher::MOLLIE_VOUCHER_CATEGORY_TRANSLATION_OPTION, true);
+                    $metaCategory = get_term_meta($catTermId, \Mollie\WooCommerce\PaymentMethods\Voucher::MOLLIE_VOUCHER_CATEGORY_TRANSLATION_OPTION, true);
                 }
-                if ($metaCategory && $metaCategory !== Voucher::NO_CATEGORY) {
+                if ($metaCategory && $metaCategory !== \Mollie\WooCommerce\PaymentMethods\Voucher::NO_CATEGORY) {
                     $categoryCategories[] = $metaCategory;
                 }
             }

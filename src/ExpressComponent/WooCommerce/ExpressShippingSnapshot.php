@@ -212,12 +212,12 @@ class ExpressShippingSnapshot
             }
             $taxes = [];
             foreach ($rate->get_taxes() as $taxRateId => $tax) {
-                $taxes[(int) $taxRateId] = WooCommerceAmount::toMoney((float) $tax, $currency);
+                $taxes[(int) $taxRateId] = \Mollie\WooCommerce\ExpressComponent\WooCommerce\WooCommerceAmount::toMoney((float) $tax, $currency);
             }
             $priced[] = [
                 'id' => (string) $id,
                 'label' => (string) $rate->get_label(),
-                'amount' => WooCommerceAmount::toMoney((float) $rate->get_cost() + array_sum($rate->get_taxes()), $currency),
+                'amount' => \Mollie\WooCommerce\ExpressComponent\WooCommerce\WooCommerceAmount::toMoney((float) $rate->get_cost() + array_sum($rate->get_taxes()), $currency),
                 'taxes' => $taxes,
             ];
         }

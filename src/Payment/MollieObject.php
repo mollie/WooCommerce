@@ -11,7 +11,7 @@ use Mollie\WooCommerce\Payment\Request\RequestFactory;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Order;
 use WC_Payment_Gateway;
 
@@ -44,7 +44,7 @@ class MollieObject
     /**
      * @var PaymentFactory
      */
-    protected PaymentFactory $paymentFactory;
+    protected \Mollie\WooCommerce\Payment\PaymentFactory $paymentFactory;
     protected $dataService;
     protected $apiHelper;
     protected Settings $settingsHelper;
@@ -64,7 +64,7 @@ class MollieObject
     public function __construct(
         $data,
         Logger $logger,
-        PaymentFactory $paymentFactory,
+        \Mollie\WooCommerce\Payment\PaymentFactory $paymentFactory,
         Api $apiHelper,
         Settings $settingsHelper,
         string $pluginId,

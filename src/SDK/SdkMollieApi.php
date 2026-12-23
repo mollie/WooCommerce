@@ -19,7 +19,7 @@ use Mollie\WooCommerce\Shared\Values\PaymentSnapshot;
 use Mollie\WooCommerce\Shared\Values\ShippingFee;
 use UnexpectedValueException;
 
-final class SdkMollieApi implements MollieApi
+final class SdkMollieApi implements \Mollie\WooCommerce\SDK\MollieApi
 {
     // Mollie's largest page.
     private const CUSTOMER_PAYMENTS_PAGE = 250;
@@ -29,7 +29,7 @@ final class SdkMollieApi implements MollieApi
     private int $callsMade = 0;
 
     public function __construct(
-        private Api $api,
+        private \Mollie\WooCommerce\SDK\Api $api,
         private Settings $settings,
         private int $sessionLifetimeSeconds,
         private ?EventLog $log = null
@@ -53,7 +53,7 @@ final class SdkMollieApi implements MollieApi
             });
         } catch (ApiException $exception) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
-            throw MollieCallFailed::fromThrowable($exception);
+            throw \Mollie\WooCommerce\SDK\MollieCallFailed::fromThrowable($exception);
         } finally {
             // The SDK resets the key only after a completed request.
             $client->resetIdempotencyKey();
@@ -63,7 +63,7 @@ final class SdkMollieApi implements MollieApi
             return $this->toSession($response);
         } catch (UnexpectedValueException $exception) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
-            throw MollieCallFailed::fromThrowable($exception);
+            throw \Mollie\WooCommerce\SDK\MollieCallFailed::fromThrowable($exception);
         }
     }
 
@@ -83,7 +83,7 @@ final class SdkMollieApi implements MollieApi
             }));
         } catch (ApiException $exception) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
-            throw MollieCallFailed::fromRead($exception);
+            throw \Mollie\WooCommerce\SDK\MollieCallFailed::fromRead($exception);
         }
     }
 
@@ -101,7 +101,7 @@ final class SdkMollieApi implements MollieApi
             });
         } catch (ApiException $exception) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
-            throw MollieCallFailed::fromRead($exception);
+            throw \Mollie\WooCommerce\SDK\MollieCallFailed::fromRead($exception);
         }
         $method = (string) ($payment->method ?? '');
         $wallet = (string) ($payment->details->wallet ?? '');
@@ -132,7 +132,7 @@ final class SdkMollieApi implements MollieApi
             });
         } catch (ApiException $exception) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the exception message is fixed; Mollie's text stays in refusal()
-            throw MollieCallFailed::fromWrite($exception);
+            throw \Mollie\WooCommerce\SDK\MollieCallFailed::fromWrite($exception);
         } finally {
             // The SDK resets the key only after a completed request.
             $client->resetIdempotencyKey();
@@ -167,7 +167,7 @@ final class SdkMollieApi implements MollieApi
         }
 
         // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is fixed
-        throw MollieCallFailed::incomplete();
+        throw \Mollie\WooCommerce\SDK\MollieCallFailed::incomplete();
     }
 
     private function customerPaymentsPage(MollieApiClient $client, string $customerId, ?string $from): PaymentCollection
@@ -178,7 +178,7 @@ final class SdkMollieApi implements MollieApi
             });
         } catch (ApiException $exception) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
-            throw MollieCallFailed::fromRead($exception);
+            throw \Mollie\WooCommerce\SDK\MollieCallFailed::fromRead($exception);
         }
     }
 
@@ -210,7 +210,7 @@ final class SdkMollieApi implements MollieApi
             });
         } catch (ApiException $exception) {
             // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- only the code is read; the message is fixed
-            throw MollieCallFailed::fromThrowable($exception);
+            throw \Mollie\WooCommerce\SDK\MollieCallFailed::fromThrowable($exception);
         }
     }
 

@@ -6,7 +6,7 @@ namespace Mollie\WooCommerce\PaymentMethods;
 
 use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
 
-class Riverty extends AbstractPaymentMethod implements PaymentMethodI
+class Riverty extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     protected function getConfig(): array
     {

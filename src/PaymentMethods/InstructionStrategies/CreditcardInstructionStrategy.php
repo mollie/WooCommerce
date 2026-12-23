@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods\InstructionStrategies;
 
-class CreditcardInstructionStrategy implements InstructionStrategyI
+class CreditcardInstructionStrategy implements \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\InstructionStrategyI
 {
     public function execute(
         $gateway,
@@ -21,7 +21,7 @@ class CreditcardInstructionStrategy implements InstructionStrategyI
                 $cardHolder
             );
         }
-        $defaultStrategy = new DefaultInstructionStrategy();
+        $defaultStrategy = new \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\DefaultInstructionStrategy();
         return $defaultStrategy->execute($gateway, $payment, $admin_instructions);
     }
 }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\ExpressComponent;
 
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\GooglePayListingBlocksType;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\OrphanedExpressPayments;
@@ -22,7 +22,7 @@ use Mollie\WooCommerce\ExpressComponent\Flow\ExpireAbandonedExpressOrders;
 use Mollie\WooCommerce\ExpressComponent\Rules\TaxCompatibility;
 use Mollie\WooCommerce\Log\EventLog;
 use Mollie\WooCommerce\Notice\AdminNotice;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
 class ExpressComponentModule implements ServiceModule, ExecutableModule
 {

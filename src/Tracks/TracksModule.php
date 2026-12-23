@@ -6,11 +6,11 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Tracks;
 
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 use Mollie\WooCommerce\Settings\Settings;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
 class TracksModule implements ServiceModule, ExecutableModule
 {
@@ -35,17 +35,17 @@ class TracksModule implements ServiceModule, ExecutableModule
     public function services(): array
     {
         return [
-            TracksEventRecorder::class => static function (ContainerInterface $container): TracksEventRecorder {
+            \Mollie\WooCommerce\Tracks\TracksEventRecorder::class => static function (ContainerInterface $container): \Mollie\WooCommerce\Tracks\TracksEventRecorder {
                 $pluginVersion = $container->get('shared.plugin_version');
-                return new TracksEventRecorder($pluginVersion);
+                return new \Mollie\WooCommerce\Tracks\TracksEventRecorder($pluginVersion);
             },
         ];
     }
 
     public function run(ContainerInterface $container): bool
     {
-        $recorder = $container->get(TracksEventRecorder::class);
-        assert($recorder instanceof TracksEventRecorder);
+        $recorder = $container->get(\Mollie\WooCommerce\Tracks\TracksEventRecorder::class);
+        assert($recorder instanceof \Mollie\WooCommerce\Tracks\TracksEventRecorder);
 
         $settingsHelper = $container->get('settings.settings_helper');
         assert($settingsHelper instanceof Settings);
@@ -94,7 +94,7 @@ class TracksModule implements ServiceModule, ExecutableModule
     /**
      * Fire plugin_activated on next admin request after activation.
      */
-    private function trackDeferredPluginActivation(TracksEventRecorder $recorder, Settings $settingsHelper): void
+    private function trackDeferredPluginActivation(\Mollie\WooCommerce\Tracks\TracksEventRecorder $recorder, Settings $settingsHelper): void
     {
         add_action('admin_init', static function () use ($recorder, $settingsHelper): void {
             if (wp_doing_ajax() || defined('REST_REQUEST') || wp_doing_cron()) {
@@ -125,7 +125,7 @@ class TracksModule implements ServiceModule, ExecutableModule
     /**
      * Track when the API keys settings tab is viewed.
      */
-    private function trackApiKeysViewed(TracksEventRecorder $recorder): void
+    private function trackApiKeysViewed(\Mollie\WooCommerce\Tracks\TracksEventRecorder $recorder): void
     {
         add_action('woocommerce_settings_mollie_settings', static function () use ($recorder): void {
             // Skip if already tracked once (one-time event)
@@ -150,7 +150,7 @@ class TracksModule implements ServiceModule, ExecutableModule
      * Track API keys saved and connection result.
      */
     private function trackApiKeySaved(
-        TracksEventRecorder $recorder,
+        \Mollie\WooCommerce\Tracks\TracksEventRecorder $recorder,
         Settings $settingsHelper
     ): void {
         add_action('woocommerce_settings_saved', static function () use ($recorder, $settingsHelper): void {
@@ -201,7 +201,7 @@ class TracksModule implements ServiceModule, ExecutableModule
     /**
      * Track first test payment completed via a Mollie webhook.
      */
-    private function trackTestPaymentComplete(TracksEventRecorder $recorder, string $pluginId): void
+    private function trackTestPaymentComplete(\Mollie\WooCommerce\Tracks\TracksEventRecorder $recorder, string $pluginId): void
     {
         // Webhook: set pending flag when a successful test payment arrives
         add_action(

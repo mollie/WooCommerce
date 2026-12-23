@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods;
 
-class Giftcard extends AbstractPaymentMethod implements PaymentMethodI
+class Giftcard extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     protected const DEFAULT_ISSUERS_DROPDOWN = 'yes';
     protected const DEFAULT_ISSUERS_EMPTY = 'Select your gift card';

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 /**
  * Represents an icon with a unique identifier, source URL, and alternative text.

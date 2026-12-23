@@ -8,7 +8,7 @@ namespace Mollie\WooCommerce\Activation\Migrations;
  * An enabled Google Pay showed on the checkout only: it stays on there and is off on the cart until the merchant
  * switches it on. Otherwise the page switches stay never saved, so their default applies.
  */
-class GooglePayButtonSettingsMigrator implements MigratorInterface
+class GooglePayButtonSettingsMigrator implements \Mollie\WooCommerce\Activation\Migrations\MigratorInterface
 {
     private const OPTION = 'mollie_wc_gateway_googlepay_settings';
 

@@ -31,7 +31,7 @@ final class ExpressOrderMatch
         if ($order === null || !hash_equals($order->expressRef(), $ref)) {
             return self::refuse('unknown_ref');
         }
-        if ($order->createdVia() !== StartOrderDecision::CREATED_VIA) {
+        if ($order->createdVia() !== \Mollie\WooCommerce\ExpressComponent\Rules\StartOrderDecision::CREATED_VIA) {
             return self::refuse('not_express');
         }
         if (!self::sameAmount($payment, $order)) {

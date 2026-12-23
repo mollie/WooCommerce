@@ -9,7 +9,7 @@ use InvalidArgumentException;
 use Mollie\Api\Resources\Method;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\Settings\Settings;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Customer;
 use WC_Order;
 
@@ -49,7 +49,7 @@ class Data
     protected $logger;
     protected $pluginId;
     protected $pluginPath;
-    private MethodListCache $methodListCache;
+    private \Mollie\WooCommerce\Shared\MethodListCache $methodListCache;
 
     public function __construct(Api $api_helper, Logger $logger, string $pluginId, Settings $settingsHelper, string $pluginPath)
     {
@@ -58,7 +58,7 @@ class Data
         $this->logger = $logger;
         $this->pluginId = $pluginId;
         $this->pluginPath = $pluginPath;
-        $this->methodListCache = new MethodListCache();
+        $this->methodListCache = new \Mollie\WooCommerce\Shared\MethodListCache();
     }
 
     public function getPluginId(): string

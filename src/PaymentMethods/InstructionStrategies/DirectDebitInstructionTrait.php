@@ -23,7 +23,7 @@ trait DirectDebitInstructionTrait
                 $consumerBic
             );
         }
-        $defaultStrategy = new DefaultInstructionStrategy();
+        $defaultStrategy = new \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\DefaultInstructionStrategy();
         return $defaultStrategy->execute($gateway, $payment, $admin_instructions);
     }
 }

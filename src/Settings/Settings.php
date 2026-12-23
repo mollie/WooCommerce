@@ -328,12 +328,12 @@ class Settings
     /**
      * Attempt connection and say which stage failed, if any.
      */
-    public function getConnectionStatusWithError(): ConnectionResult
+    public function getConnectionStatusWithError(): \Mollie\WooCommerce\Settings\ConnectionResult
     {
         $status = $this->statusHelper;
         if (!$status->isCompatible()) {
-            return ConnectionResult::failed(
-                ConnectionResult::KIND_INCOMPATIBLE,
+            return \Mollie\WooCommerce\Settings\ConnectionResult::failed(
+                \Mollie\WooCommerce\Settings\ConnectionResult::KIND_INCOMPATIBLE,
                 0,
                 implode('<br/>', $status->getErrors())
             );
@@ -344,8 +344,8 @@ class Settings
             $apiClient = $this->apiHelper->getApiClient($apiKey);
         } catch (ApiException $e) {
             // No key saved, or a key that fails the format check: never a connectivity problem.
-            return ConnectionResult::failed(
-                ConnectionResult::KIND_API_KEY,
+            return \Mollie\WooCommerce\Settings\ConnectionResult::failed(
+                \Mollie\WooCommerce\Settings\ConnectionResult::KIND_API_KEY,
                 (int) $e->getCode(),
                 Status::plainApiErrorMessage($e)
             );
@@ -353,15 +353,15 @@ class Settings
 
         try {
             $status->getMollieApiStatus($apiClient);
-            return ConnectionResult::connected();
+            return \Mollie\WooCommerce\Settings\ConnectionResult::connected();
         } catch (ApiException $e) {
             $message = Status::plainApiErrorMessage($e);
             // A key that passes the format check with extra characters gets a 400, not a 401.
             if ((int) $e->getCode() === 400 && stripos($message, 'Authorization header') !== false) {
-                return ConnectionResult::failed(ConnectionResult::KIND_API_KEY, 400, '');
+                return \Mollie\WooCommerce\Settings\ConnectionResult::failed(\Mollie\WooCommerce\Settings\ConnectionResult::KIND_API_KEY, 400, '');
             }
 
-            return ConnectionResult::failed(ConnectionResult::KIND_API, (int) $e->getCode(), $message);
+            return \Mollie\WooCommerce\Settings\ConnectionResult::failed(\Mollie\WooCommerce\Settings\ConnectionResult::KIND_API, (int) $e->getCode(), $message);
         }
     }
 
@@ -734,7 +734,7 @@ class Settings
             if ($movefile && !isset($movefile['error'])) {
                 if ($isSvg) {
                     $svgContent = file_get_contents($movefile['file']);
-                    $sanitizer = new \enshrined\svgSanitize\Sanitizer();
+                    $sanitizer = new \Mollie\enshrined\svgSanitize\Sanitizer();
                     $sanitized = ($svgContent !== false) ? $sanitizer->sanitize($svgContent) : false;
                     if (!$sanitized) {
                         $this->addFileUploadErrorNotice();

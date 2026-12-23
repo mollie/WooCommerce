@@ -7,20 +7,20 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 use Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType;
 use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
-use Inpsyde\Modularity\Package;
-use Inpsyde\Modularity\Properties\PluginProperties;
-use Inpsyde\PaymentGateway\Fields\ContentField;
-use Inpsyde\PaymentGateway\Method\PaymentMethodDefinition;
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\ContainerInterface;
-use Psr\Container\NotFoundExceptionInterface;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Package;
+use Mollie\Inpsyde\Modularity\Properties\PluginProperties;
+use Mollie\Inpsyde\PaymentGateway\Fields\ContentField;
+use Mollie\Inpsyde\PaymentGateway\Method\PaymentMethodDefinition;
+use Mollie\Psr\Container\ContainerExceptionInterface;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\NotFoundExceptionInterface;
 
 class PaymentGatewayModule implements ServiceModule, ExecutableModule
 {

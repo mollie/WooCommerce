@@ -1,9 +1,10 @@
 <?php
 
 declare(strict_types=1);
+namespace Mollie;
 
-use Inpsyde\Modularity\Module\Module;
-use Inpsyde\PaymentGateway\PaymentGatewayModule;
+use Mollie\Inpsyde\Modularity\Module\Module;
+use Mollie\Inpsyde\PaymentGateway\PaymentGatewayModule;
 use Mollie\WooCommerce\Activation\ActivationModule;
 use Mollie\WooCommerce\Assets\AssetsModule;
 use Mollie\WooCommerce\Components\ComponentsModule;
@@ -21,7 +22,6 @@ use Mollie\WooCommerce\Shared\SharedModule;
 use Mollie\WooCommerce\Subscription\SubscriptionModule;
 use Mollie\WooCommerce\Tracks\TracksModule;
 use Mollie\WooCommerce\Uninstall\UninstallModule;
-
 return /**
  * @return iterable<Module>
  */

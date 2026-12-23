@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 use Closure;
-use Inpsyde\PaymentGateway\Method\PaymentMethodDefinition;
+use Mollie\Inpsyde\PaymentGateway\Method\PaymentMethodDefinition;
 
 /**
  * Trait providing functionality to register services for payment methods.

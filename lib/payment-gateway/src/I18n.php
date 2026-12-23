@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 use Exception;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
 class I18n
 {

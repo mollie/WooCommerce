@@ -2,24 +2,24 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway\Method;
+namespace Mollie\Inpsyde\PaymentGateway\Method;
 
-use Inpsyde\PaymentGateway\GatewayIconsRendererInterface;
-use Inpsyde\PaymentGateway\IconProviderInterface;
-use Inpsyde\PaymentGateway\DefaultIconsRenderer;
-use Inpsyde\PaymentGateway\NoopPaymentProcessor;
-use Inpsyde\PaymentGateway\NoopPaymentRequestValidator;
-use Inpsyde\PaymentGateway\NoopRefundProcessor;
-use Inpsyde\PaymentGateway\PaymentFieldsRendererInterface;
-use Inpsyde\PaymentGateway\PaymentGateway;
-use Inpsyde\PaymentGateway\PaymentProcessorInterface;
-use Inpsyde\PaymentGateway\PaymentRequestValidatorInterface;
-use Inpsyde\PaymentGateway\RefundProcessorInterface;
-use Inpsyde\PaymentGateway\ServiceKeyGenerator;
-use Inpsyde\PaymentGateway\StaticIconProvider;
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\ContainerInterface;
-use Psr\Container\NotFoundExceptionInterface;
+use Mollie\Inpsyde\PaymentGateway\GatewayIconsRendererInterface;
+use Mollie\Inpsyde\PaymentGateway\IconProviderInterface;
+use Mollie\Inpsyde\PaymentGateway\DefaultIconsRenderer;
+use Mollie\Inpsyde\PaymentGateway\NoopPaymentProcessor;
+use Mollie\Inpsyde\PaymentGateway\NoopPaymentRequestValidator;
+use Mollie\Inpsyde\PaymentGateway\NoopRefundProcessor;
+use Mollie\Inpsyde\PaymentGateway\PaymentFieldsRendererInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentGateway;
+use Mollie\Inpsyde\PaymentGateway\PaymentProcessorInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentRequestValidatorInterface;
+use Mollie\Inpsyde\PaymentGateway\RefundProcessorInterface;
+use Mollie\Inpsyde\PaymentGateway\ServiceKeyGenerator;
+use Mollie\Inpsyde\PaymentGateway\StaticIconProvider;
+use Mollie\Psr\Container\ContainerExceptionInterface;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\NotFoundExceptionInterface;
 
 /**
  * Trait providing default implementations for PaymentMethodDefinition interface methods.

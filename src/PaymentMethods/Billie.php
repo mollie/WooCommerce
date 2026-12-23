@@ -9,7 +9,7 @@ namespace Mollie\WooCommerce\PaymentMethods;
  *
  * Handles the Billie payment method for WooCommerce.
  */
-class Billie extends AbstractPaymentMethod implements PaymentMethodI
+class Billie extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     /**
      * Get the configuration for the Billie payment method.

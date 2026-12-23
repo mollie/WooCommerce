@@ -1,9 +1,9 @@
 <?php
 
 declare(strict_types=1);
+namespace Mollie;
 
 // Express Component settings. Data only: nothing here runs at load.
-
 /**
  * @var array{
  *     wallets: array<string, array{gatewayId: string, mollieMethod: string, paidAs?: string, paidWallet?: string, checkoutSetting: string, cartSetting: string, addressFrom: string}>,
@@ -67,5 +67,4 @@ $express = [
     // Cleanup waits this long after a session expired, so a late payment can still arrive.
     'abandonGraceSeconds' => 3600,
 ];
-
 return $express;

@@ -17,7 +17,7 @@ final class SurfaceOwnership
 {
     public static function owns(ExpressSettings $settings, ShopFacts $shop, CartFacts $cart, string $surface): bool
     {
-        return ExpressAvailability::resolve($settings, $shop, $cart, $surface)->status()
+        return \Mollie\WooCommerce\ExpressComponent\Rules\ExpressAvailability::resolve($settings, $shop, $cart, $surface)->status()
             === ExpressAvailabilityResult::AVAILABLE;
     }
 }

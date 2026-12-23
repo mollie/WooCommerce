@@ -6,7 +6,7 @@ namespace Mollie\WooCommerce\PaymentMethods\PaymentRedirectStrategies;
 
 use Mollie\WooCommerce\PaymentMethods\PaymentMethodI;
 
-class PaybybankRedirectStrategy implements PaymentRedirectStrategyI
+class PaybybankRedirectStrategy implements \Mollie\WooCommerce\PaymentMethods\PaymentRedirectStrategies\PaymentRedirectStrategyI
 {
     /**
      * Redirect location after successfully completing process_payment

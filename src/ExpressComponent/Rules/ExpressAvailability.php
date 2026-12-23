@@ -30,7 +30,7 @@ final class ExpressAvailability
         if (!$shop->isHttps()) {
             return ExpressAvailabilityResult::unavailable('not_https');
         }
-        if (!in_array(true, WalletVisibility::buttons($settings, $shop, $surface), true)) {
+        if (!in_array(true, \Mollie\WooCommerce\ExpressComponent\Rules\WalletVisibility::buttons($settings, $shop, $surface), true)) {
             return ExpressAvailabilityResult::unavailable('no_wallet_visible');
         }
         if ($cart === null) {
@@ -52,17 +52,17 @@ final class ExpressAvailability
         }
         // Mollie cannot change a session's amount: the price must not depend on an address the wallet gives later.
         if (
-            TaxCompatibility::decide(
+            \Mollie\WooCommerce\ExpressComponent\Rules\TaxCompatibility::decide(
                 $cart->taxEnabled(),
                 $cart->taxBasedOn(),
                 $cart->taxCountries(),
                 $cart->ratesVaryWithinCountry()
-            ) === TaxCompatibility::INCOMPATIBLE
+            ) === \Mollie\WooCommerce\ExpressComponent\Rules\TaxCompatibility::INCOMPATIBLE
         ) {
             return ExpressAvailabilityResult::unavailable('tax_depends_on_address');
         }
         if (
-            !TaxCompatibility::cartPricedForTaxCountry(
+            !\Mollie\WooCommerce\ExpressComponent\Rules\TaxCompatibility::cartPricedForTaxCountry(
                 $cart->taxEnabled(),
                 $cart->taxBasedOn(),
                 $cart->taxCountries(),

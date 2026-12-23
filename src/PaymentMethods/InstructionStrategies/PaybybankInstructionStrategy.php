@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods\InstructionStrategies;
 
-class PaybybankInstructionStrategy implements InstructionStrategyI
+class PaybybankInstructionStrategy implements \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\InstructionStrategyI
 {
     public function execute(
         $gateway,

@@ -12,7 +12,7 @@ use WC_Payment_Gateway;
 /**
  * Middleware to add sequence type for subscription payments.
  */
-class AddSequenceTypeForSubscriptionsMiddleware implements RequestMiddlewareInterface
+class AddSequenceTypeForSubscriptionsMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * @var Data Helper class for data operations.

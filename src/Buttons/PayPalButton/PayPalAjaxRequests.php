@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Buttons\PayPalButton;
 
-use Inpsyde\PaymentGateway\PaymentGateway;
+use Mollie\Inpsyde\PaymentGateway\PaymentGateway;
 use Mollie\WooCommerce\Gateway\Surcharge;
 use Mollie\WooCommerce\Notice\NoticeInterface;
 use Mollie\WooCommerce\Shared\GatewaySurchargeHandler;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Data_Exception;
 
 class PayPalAjaxRequests
@@ -62,9 +62,9 @@ class PayPalAjaxRequests
     public function getHandlers(): array
     {
         return [
-            PropertiesDictionary::CREATE_ORDER => [$this, 'createWcOrder'],
-            PropertiesDictionary::CREATE_ORDER_CART => [$this, 'createWcOrderFromCart'],
-            PropertiesDictionary::UPDATE_AMOUNT => [$this, 'updateAmount'],
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::CREATE_ORDER => [$this, 'createWcOrder'],
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::CREATE_ORDER_CART => [$this, 'createWcOrderFromCart'],
+            \Mollie\WooCommerce\Buttons\PayPalButton\PropertiesDictionary::UPDATE_AMOUNT => [$this, 'updateAmount'],
         ];
     }
 
@@ -198,7 +198,7 @@ class PayPalAjaxRequests
         if (!$product) {
             wp_send_json_error('product not purchasable');
         }
-        $order = new WCOrderCalculator();
+        $order = new \Mollie\WooCommerce\Buttons\PayPalButton\WCOrderCalculator();
         $order->set_currency(get_woocommerce_currency());
         $order->set_prices_include_tax('yes' === get_option('woocommerce_prices_include_tax'));
         $order->add_product(
@@ -217,7 +217,7 @@ class PayPalAjaxRequests
      * accepts only the products the product page button is shown for
      * (PayPalExpressButton): products without shipping that are not subscriptions.
      */
-    protected function purchasableProduct(PayPalDataObjectHttp $payPalRequestDataObject): ?\WC_Product
+    protected function purchasableProduct(\Mollie\WooCommerce\Buttons\PayPalButton\PayPalDataObjectHttp $payPalRequestDataObject): ?\WC_Product
     {
         if ($payPalRequestDataObject->hasErrors()) {
             return null;
@@ -299,9 +299,9 @@ class PayPalAjaxRequests
      *
      * @return PayPalDataObjectHttp
      */
-    protected function PayPalDataObjectHttp(): PayPalDataObjectHttp
+    protected function PayPalDataObjectHttp(): \Mollie\WooCommerce\Buttons\PayPalButton\PayPalDataObjectHttp
     {
-        return new PayPalDataObjectHttp($this->logger);
+        return new \Mollie\WooCommerce\Buttons\PayPalButton\PayPalDataObjectHttp($this->logger);
     }
 
     /**

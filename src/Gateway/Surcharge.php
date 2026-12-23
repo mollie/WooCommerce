@@ -159,7 +159,7 @@ class Surcharge
      */
     protected function calculate_fixed_fee($cart, array $gatewaySettings)
     {
-        return !empty($gatewaySettings[Surcharge::FIXED_FEE]) ? (float)$gatewaySettings[Surcharge::FIXED_FEE] : 0.0;
+        return !empty($gatewaySettings[\Mollie\WooCommerce\Gateway\Surcharge::FIXED_FEE]) ? (float)$gatewaySettings[\Mollie\WooCommerce\Gateway\Surcharge::FIXED_FEE] : 0.0;
     }
 
     /**
@@ -169,10 +169,10 @@ class Surcharge
      */
     protected function calculate_percentage(WC_Cart $cart, array $gatewaySettings)
     {
-        if (empty($gatewaySettings[Surcharge::PERCENTAGE])) {
+        if (empty($gatewaySettings[\Mollie\WooCommerce\Gateway\Surcharge::PERCENTAGE])) {
             return 0.0;
         }
-        $percentageFee = (float) $gatewaySettings[Surcharge::PERCENTAGE];
+        $percentageFee = (float) $gatewaySettings[\Mollie\WooCommerce\Gateway\Surcharge::PERCENTAGE];
         $subtotal = $cart->get_subtotal() + $cart->get_shipping_total() - $cart->get_discount_total();
         $taxes = $cart->get_subtotal_tax() + $cart->get_shipping_tax() - $cart->get_discount_tax();
         $total = $subtotal + $taxes;
@@ -188,10 +188,10 @@ class Surcharge
      */
     protected function calculate_percentage_order(WC_Order $order, array $gatewaySettings)
     {
-        if (empty($gatewaySettings[Surcharge::PERCENTAGE])) {
+        if (empty($gatewaySettings[\Mollie\WooCommerce\Gateway\Surcharge::PERCENTAGE])) {
             return 0.0;
         }
-        $percentageFee = (float) $gatewaySettings[Surcharge::PERCENTAGE];
+        $percentageFee = (float) $gatewaySettings[\Mollie\WooCommerce\Gateway\Surcharge::PERCENTAGE];
         $total = $order->get_total();
         $fee = $total * ($percentageFee / 100);
 

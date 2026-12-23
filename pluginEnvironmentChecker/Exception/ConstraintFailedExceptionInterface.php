@@ -1,6 +1,6 @@
 <?php
 
-namespace Inpsyde\EnvironmentChecker\Exception;
+namespace Mollie\Inpsyde\EnvironmentChecker\Exception;
 
 use Exception;
 

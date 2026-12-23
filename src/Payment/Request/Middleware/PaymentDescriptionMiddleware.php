@@ -14,7 +14,7 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Middleware
  */
-class PaymentDescriptionMiddleware implements RequestMiddlewareInterface
+class PaymentDescriptionMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * @var mixed The data helper instance.

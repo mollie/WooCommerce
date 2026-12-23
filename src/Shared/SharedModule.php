@@ -6,13 +6,13 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Shared;
 
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
-use Inpsyde\Modularity\Package;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Package;
 use Mollie\Api\CompatibilityChecker;
 use Mollie\WooCommerce\SDK\Api;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 
 class SharedModule implements ServiceModule
 {
@@ -21,8 +21,8 @@ class SharedModule implements ServiceModule
     public function services(): array
     {
         return [
-            Clock::class => static function (): Clock {
-                return new SystemClock();
+            \Mollie\WooCommerce\Shared\Clock::class => static function (): \Mollie\WooCommerce\Shared\Clock {
+                return new \Mollie\WooCommerce\Shared\SystemClock();
             },
             'shared.plugin_id' => static function (ContainerInterface $container): string {
                 //Get plugin legacy id
@@ -46,9 +46,9 @@ class SharedModule implements ServiceModule
 
                 return $container->get('properties')->basePath();
             },
-            'shared.status_helper' => static function (ContainerInterface $container): Status {
+            'shared.status_helper' => static function (ContainerInterface $container): \Mollie\WooCommerce\Shared\Status {
                 $pluginTitle = $container->get('shared.plugin_title');
-                return new Status(new CompatibilityChecker(), $pluginTitle);
+                return new \Mollie\WooCommerce\Shared\Status(new CompatibilityChecker(), $pluginTitle);
             },
             'shared.set_http_response_code' => static function ($status_code): void {
                 if (PHP_SAPI !== 'cli' && !headers_sent()) {

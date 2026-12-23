@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods\InstructionStrategies;
 
-class ApplepayInstructionStrategy implements InstructionStrategyI
+class ApplepayInstructionStrategy implements \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\InstructionStrategyI
 {
     public function execute(
         $gateway,
@@ -25,7 +25,7 @@ class ApplepayInstructionStrategy implements InstructionStrategyI
                 $payment->details->paypalReference
             );
         }
-        $defaultStrategy = new DefaultInstructionStrategy();
+        $defaultStrategy = new \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\DefaultInstructionStrategy();
         return $defaultStrategy->execute($gateway, $payment, $admin_instructions);
     }
 }

@@ -8,7 +8,7 @@ use Mollie\Api\Exceptions\ApiException;
 use Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus;
 use Mollie\WooCommerce\MerchantCapture\MerchantCaptureModule;
 
-class CapturePayment extends AbstractPaymentCaptureAction
+class CapturePayment extends \Mollie\WooCommerce\MerchantCapture\Capture\Action\AbstractPaymentCaptureAction
 {
     public function __invoke(): void
     {

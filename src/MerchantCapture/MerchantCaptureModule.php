@@ -14,11 +14,11 @@ use Mollie\WooCommerce\MerchantCapture\UI\StatusRenderer;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Inpsyde\Modularity\Module\ExecutableModule;
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Inpsyde\Modularity\Module\ExecutableModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Order;
 
 class MerchantCaptureModule implements ExecutableModule, ServiceModule
@@ -47,7 +47,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                     return static function (WC_Order $order) use ($container) {
                         $orderIsAuthorized = $order->get_meta(
                             self::ORDER_PAYMENT_STATUS_META_KEY
-                        ) === ManualCaptureStatus::STATUS_AUTHORIZED;
+                        ) === \Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus::STATUS_AUTHORIZED;
                         $isManualCaptureMethod = in_array(
                             $order->get_payment_method(),
                             $container->get('merchant.manual_capture.supported_methods')
@@ -60,7 +60,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                     return static function (WC_Order $order) use ($container) {
                         $orderIsWaiting = $order->get_meta(
                             self::ORDER_PAYMENT_STATUS_META_KEY
-                        ) === ManualCaptureStatus::STATUS_WAITING;
+                        ) === \Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus::STATUS_WAITING;
                         $isManualCaptureMethod = in_array(
                             $order->get_payment_method(),
                             $container->get('merchant.manual_capture.supported_methods')
@@ -73,7 +73,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                     return static function (WC_Order $order) use ($container) {
                         $orderIsAuthorized = $order->get_meta(
                             self::ORDER_PAYMENT_STATUS_META_KEY
-                        ) === ManualCaptureStatus::STATUS_AUTHORIZED;
+                        ) === \Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus::STATUS_AUTHORIZED;
                         $isManualCaptureMethod = in_array(
                             $order->get_payment_method(),
                             $container->get('merchant.manual_capture.supported_methods')
@@ -146,7 +146,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
     {
         add_action('init', static function () use ($container): void {
             $pluginId = $container->get('shared.plugin_id');
-            $captureSettings = new MollieCaptureSettings();
+            $captureSettings = new \Mollie\WooCommerce\MerchantCapture\MollieCaptureSettings();
             if (!apply_filters('mollie_wc_gateway_enable_merchant_capture_module', true)) {
                 return;
             }
@@ -164,7 +164,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                     }
 
                     if ($payment->isAuthorized()) {
-                        if ($order->get_meta(self::ORDER_PAYMENT_STATUS_META_KEY) === ManualCaptureStatus::STATUS_AUTHORIZED) {
+                        if ($order->get_meta(self::ORDER_PAYMENT_STATUS_META_KEY) === \Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus::STATUS_AUTHORIZED) {
                             return;
                         }
                         if ((float) $payment->getAmountCaptured() !== 0.0) {
@@ -173,7 +173,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                         $order->set_status(SharedDataDictionary::STATUS_ON_HOLD);
                         $order->update_meta_data(
                             self::ORDER_PAYMENT_STATUS_META_KEY,
-                            ManualCaptureStatus::STATUS_AUTHORIZED
+                            \Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus::STATUS_AUTHORIZED
                         );
                         $order->save();
                     } elseif (
@@ -184,7 +184,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                     ) {
                         $order->update_meta_data(
                             self::ORDER_PAYMENT_STATUS_META_KEY,
-                            ManualCaptureStatus::STATUS_CAPTURED
+                            \Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus::STATUS_CAPTURED
                         );
                         $order->save();
                     } elseif (
@@ -195,7 +195,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                     ) {
                         $order->update_meta_data(
                             self::ORDER_PAYMENT_STATUS_META_KEY,
-                            ManualCaptureStatus::STATUS_VOIDED
+                            \Mollie\WooCommerce\MerchantCapture\ManualCaptureStatus::STATUS_VOIDED
                         );
                         $order->save();
                     }
@@ -225,7 +225,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                 if (!$container->get('merchant.manual_capture.enabled') || !in_array($order->get_payment_method(), $container->get('merchant.manual_capture.supported_methods'), true)) {
                     return;
                 }
-                $paymentStatus = $order->get_meta(MerchantCaptureModule::ORDER_PAYMENT_STATUS_META_KEY, true);
+                $paymentStatus = $order->get_meta(\Mollie\WooCommerce\MerchantCapture\MerchantCaptureModule::ORDER_PAYMENT_STATUS_META_KEY, true);
                 $actionBlockParagraphs = [];
 
                 ob_start();
@@ -262,7 +262,7 @@ class MerchantCaptureModule implements ExecutableModule, ServiceModule
                 10,
                 2
             );
-            new OrderListPaymentColumn($container);
+            new \Mollie\WooCommerce\MerchantCapture\OrderListPaymentColumn($container);
             new ManualCapture($container);
             new StateChangeCapture($container);
         });

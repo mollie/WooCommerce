@@ -3,7 +3,8 @@
  * Plugin Name: Mollie Payments for WooCommerce
  * Plugin URI: https://www.mollie.com
  * Description: Accept payments in WooCommerce with the official Mollie plugin
- * Version: 8.2.2
+ * Version: 8.2.2+piwoo-976.868b123
+ * SHA: 868b1233a0e5047f87d422950f51b0eee1e82019
  * Author: Mollie
  * Author URI: https://www.mollie.com
  * Requires at least: 5.0
@@ -20,7 +21,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce;
 
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 use Throwable;
 
 require_once(ABSPATH . 'wp-admin/includes/plugin.php');
@@ -117,12 +118,12 @@ function initialize(): ?ContainerInterface
 
 register_activation_hook(__FILE__, static function (): void {
     mollie_wc_plugin_autoload();
-    Tracks\TracksModule::onPluginActivation();
+    \Mollie\WooCommerce\Tracks\TracksModule::onPluginActivation();
 });
 
 register_deactivation_hook(__FILE__, static function (): void {
     mollie_wc_plugin_autoload();
-    Tracks\TracksModule::onPluginDeactivation();
+    \Mollie\WooCommerce\Tracks\TracksModule::onPluginDeactivation();
 });
 
 add_action(

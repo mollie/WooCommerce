@@ -10,7 +10,7 @@ use Mollie\WooCommerce\Settings\Page\Section\Header;
 use Mollie\WooCommerce\Settings\Page\Section\Notices;
 use Mollie\WooCommerce\Settings\Page\Section\Tabs;
 
-class PageAdvancedSettings extends AbstractPage
+class PageAdvancedSettings extends \Mollie\WooCommerce\Settings\Page\AbstractPage
 {
     public static function isTab(): bool
     {

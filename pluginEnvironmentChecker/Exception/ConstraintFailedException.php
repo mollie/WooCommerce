@@ -1,8 +1,8 @@
 <?php
 
-namespace Inpsyde\EnvironmentChecker\Exception;
+namespace Mollie\Inpsyde\EnvironmentChecker\Exception;
 
-use Inpsyde\EnvironmentChecker\Constraints\ConstraintInterface;
+use Mollie\Inpsyde\EnvironmentChecker\Constraints\ConstraintInterface;
 use RuntimeException;
 
 class ConstraintFailedException extends RuntimeException implements

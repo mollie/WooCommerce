@@ -1,8 +1,8 @@
 <?php
 
-namespace Inpsyde\EnvironmentChecker\Constraints;
+namespace Mollie\Inpsyde\EnvironmentChecker\Constraints;
 
-use Inpsyde\EnvironmentChecker\Exception\ConstraintFailedException;
+use Mollie\Inpsyde\EnvironmentChecker\Exception\ConstraintFailedException;
 
 abstract class AbstractVersionConstraint implements ConstraintInterface
 {

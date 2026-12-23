@@ -26,8 +26,8 @@ use Mollie\WooCommerce\Payment\Rules\PendingPaymentHold;
 use Mollie\WooCommerce\Payment\Rules\UnlinkedPaymentMatch;
 use Mollie\WooCommerce\Payment\Rules\WebhookGuards;
 use Mollie\WooCommerce\PaymentMethods\PaymentMethodI;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 use WC_Order;
 
 class MollieOrderService
@@ -56,9 +56,9 @@ class MollieOrderService
     private string $currentLockValue;
     private WebhookHandler $webhookHandler;
     private ResolveExpressPayment $resolveExpressPayment;
-    private OrderLock $orderLock;
+    private \Mollie\WooCommerce\Payment\OrderLock $orderLock;
     private EventLog $eventLog;
-    private ProcessRecordStore $processRecords;
+    private \Mollie\WooCommerce\Payment\ProcessRecordStore $processRecords;
 
     /**
      * MollieOrderService constructor.
@@ -66,15 +66,15 @@ class MollieOrderService
     public function __construct(
         HttpResponse $httpResponse,
         Logger $logger,
-        PaymentFactory $paymentFactory,
+        \Mollie\WooCommerce\Payment\PaymentFactory $paymentFactory,
         Data $data,
         string $pluginId,
         ContainerInterface $container,
         WebhookHandler $webhookHandler,
         ResolveExpressPayment $resolveExpressPayment,
-        OrderLock $orderLock,
+        \Mollie\WooCommerce\Payment\OrderLock $orderLock,
         EventLog $eventLog,
-        ProcessRecordStore $processRecords
+        \Mollie\WooCommerce\Payment\ProcessRecordStore $processRecords
     ) {
 
         $this->httpResponse = $httpResponse;
@@ -126,7 +126,7 @@ class MollieOrderService
         if (! $orders) {
             try {
                 $expressOrder = $this->resolveExpressPayment->resolve($transactionID);
-            } catch (OrderLockTimeout | MollieCallFailed $retryable) {
+            } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout | MollieCallFailed $retryable) {
                 // Nothing was written; Mollie retries.
                 $this->httpResponse->setHttpResponseCode(503);
                 return;
@@ -141,7 +141,7 @@ class MollieOrderService
             try {
                 $this->onWebhookActionFallback($order_id, $key, $transactionID);
                 return;
-            } catch (OrderLockTimeout) {
+            } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout) {
                 $this->httpResponse->setHttpResponseCode(503);
                 return;
             } catch (MollieCallFailed $failure) {
@@ -173,7 +173,7 @@ class MollieOrderService
             if (!$this->doPaymentForOrder($order)) {
                 $this->httpResponse->setHttpResponseCode(400);
             }
-        } catch (OrderLockTimeout) {
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout) {
             // Nothing was written; Mollie retries.
             $this->httpResponse->setHttpResponseCode(503);
             return;
@@ -277,7 +277,7 @@ class MollieOrderService
 
         try {
             return $this->doPaymentForOrder($order);
-        } catch (OrderLockTimeout) {
+        } catch (\Mollie\WooCommerce\Payment\OrderLockTimeout) {
             // Locked by another request: not known to be unpaid.
             return true;
         } catch (MollieCallFailed $failure) {
@@ -344,9 +344,9 @@ class MollieOrderService
         return $this->orderLock->withFreshOrder(
             $order->get_id(),
             function (WC_Order $order) use ($payment, $payment_object, $method_name, $payment_method_title, $logMethod, $onReturn): bool {
-                $tracksThisPayment = MolliePaymentAttempt::isCurrentAttempt($order, (string) $payment->id);
+                $tracksThisPayment = \Mollie\WooCommerce\Payment\MolliePaymentAttempt::isCurrentAttempt($order, (string) $payment->id);
                 // Mollie's metadata.order_id, written by the plugin at creation: the caller cannot set it.
-                $createdForOrder = MolliePaymentAttempt::wasCreatedForOrder($order, $payment);
+                $createdForOrder = \Mollie\WooCommerce\Payment\MolliePaymentAttempt::wasCreatedForOrder($order, $payment);
                 $status = isset($payment->status) ? (string) $payment->status : '';
 
                 // Before orderNeedsPayment(), which must not log for a superseded payment.
@@ -377,7 +377,7 @@ class MollieOrderService
                 }
 
                 $needsPayment = $this->orderNeedsPayment($order);
-                $inLinkedMollieOrder = MolliePaymentAttempt::belongsToLinkedMollieOrder($order, $payment);
+                $inLinkedMollieOrder = \Mollie\WooCommerce\Payment\MolliePaymentAttempt::belongsToLinkedMollieOrder($order, $payment);
                 $paysOrderTotal = $this->paysOrderTotal($payment, $order);
                 $isSubscriptionObject = function_exists('wcs_is_subscription') && wcs_is_subscription($order);
                 $verdict = WebhookGuards::decide(

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods;
 
-class Ideal extends AbstractPaymentMethod implements PaymentMethodI
+class Ideal extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     protected const DEFAULT_ISSUERS_DROPDOWN = 'yes';
 

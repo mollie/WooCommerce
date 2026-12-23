@@ -3,7 +3,7 @@
 namespace Mollie\WooCommerce\Gateway\Refund;
 
 use Exception;
-use Inpsyde\PaymentGateway\RefundProcessorInterface;
+use Mollie\Inpsyde\PaymentGateway\RefundProcessorInterface;
 use Mollie\Api\Exceptions\ApiException;
 use WC_Order;
 

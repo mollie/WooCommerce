@@ -18,7 +18,7 @@ use Mollie\WooCommerce\PaymentMethods\Voucher;
  * For the full mechanism, see the class docblock of
  * tests/Integration/spec/Gateway/Voucher/VoucherTermMetaTranslationTest.php.
  */
-class VoucherTermMetaTranslationMigrator implements MigratorInterface
+class VoucherTermMetaTranslationMigrator implements \Mollie\WooCommerce\Activation\Migrations\MigratorInterface
 {
     public function targetVersion(): string
     {

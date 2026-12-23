@@ -8,12 +8,12 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 use Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType;
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\ContainerInterface;
-use Psr\Container\NotFoundExceptionInterface;
+use Mollie\Psr\Container\ContainerExceptionInterface;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\NotFoundExceptionInterface;
 use WC_Payment_Gateways;
 
 class PaymentGatewayBlocks extends AbstractPaymentMethodType

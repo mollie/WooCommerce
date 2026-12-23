@@ -2,7 +2,7 @@
 
 namespace Mollie\WooCommerce\Payment\Request\Strategies;
 
-use Inpsyde\PaymentGateway\PaymentGateway;
+use Mollie\Inpsyde\PaymentGateway\PaymentGateway;
 use Mollie\WooCommerce\Payment\Request\Middleware\MiddlewareHandler;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
@@ -15,7 +15,7 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Strategies
  */
-class PaymentRequestStrategy implements RequestStrategyInterface
+class PaymentRequestStrategy implements \Mollie\WooCommerce\Payment\Request\Strategies\RequestStrategyInterface
 {
     /**
      * @var Data Helper for data operations.

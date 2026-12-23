@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Mollie\WooCommerce\PaymentMethods;
 
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressDefaults;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
 /**
  * Only for the Express Component: Mollie takes no standalone Google Pay payment, so it is never
  * offered at checkout.
  */
-class Googlepay extends AbstractPaymentMethod implements PaymentMethodI
+class Googlepay extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     public function getConfig(): array
     {

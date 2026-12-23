@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Payment\Request\Middleware;
 
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 use WC_Order;
 
 /**
@@ -14,7 +14,7 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Middleware
  */
-class AddCustomRequestFieldsMiddleware implements RequestMiddlewareInterface
+class AddCustomRequestFieldsMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     private array $paymentMethods;
     private ContainerInterface $container;
@@ -51,7 +51,7 @@ class AddCustomRequestFieldsMiddleware implements RequestMiddlewareInterface
                 $middlewareClass = 'Mollie\\WooCommerce\\Payment\\Request\\Middleware' . $field;
                 if (class_exists($middlewareClass)) {
                     $middleware = $this->container->get($middlewareClass);
-                    if ($middleware instanceof RequestMiddlewareInterface) {
+                    if ($middleware instanceof \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface) {
                         $requestData = $middleware->__invoke($requestData, $order, $context, $next);
                     }
                 }

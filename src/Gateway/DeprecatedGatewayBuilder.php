@@ -17,8 +17,8 @@ use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
 use Mollie\WooCommerce\Subscription\MollieSepaRecurringGatewayHandler;
 use Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 
 class DeprecatedGatewayBuilder
 {
@@ -97,7 +97,7 @@ class DeprecatedGatewayBuilder
                     $this->chargeRenewal($container)
                 );
             } else {
-                $gateways[$key] = new MolliePaymentGatewayHandler(
+                $gateways[$key] = new \Mollie\WooCommerce\Gateway\MolliePaymentGatewayHandler(
                     $paymentMethod,
                     $orderInstructionsManager,
                     $mollieOrderService,

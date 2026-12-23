@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Payment\Webhooks;
 
-use Inpsyde\PaymentGateway\PaymentGateway;
+use Mollie\Inpsyde\PaymentGateway\PaymentGateway;
 use Mollie\Api\Resources\Order;
 use Mollie\Api\Resources\Payment;
 use Mollie\WooCommerce\Payment\MollieObject;
@@ -13,8 +13,8 @@ use Mollie\WooCommerce\Payment\MolliePayment;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Log\LoggerInterface as Logger;
-use Psr\Log\LogLevel;
+use Mollie\Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LogLevel;
 use WC_Order;
 
 class WebhookHandler

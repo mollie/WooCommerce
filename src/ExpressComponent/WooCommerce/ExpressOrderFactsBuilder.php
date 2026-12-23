@@ -26,9 +26,9 @@ class ExpressOrderFactsBuilder
     ];
 
     public function __construct(
-        private ExpressSessionStore $store,
+        private \Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionStore $store,
         private ProcessRecordStore $records,
-        private ExpressShippingSnapshot $shippingSnapshot
+        private \Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressShippingSnapshot $shippingSnapshot
     ) {
     }
 
@@ -214,7 +214,7 @@ class ExpressOrderFactsBuilder
     public function total(WC_Order $order): ?Money
     {
         try {
-            return WooCommerceAmount::toMoney($order->get_total('edit'), $order->get_currency());
+            return \Mollie\WooCommerce\ExpressComponent\WooCommerce\WooCommerceAmount::toMoney($order->get_total('edit'), $order->get_currency());
         } catch (InvalidArgumentException $unusable) {
             return null;
         }

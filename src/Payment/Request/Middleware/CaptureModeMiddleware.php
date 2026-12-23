@@ -10,7 +10,7 @@ use WC_Order;
 /**
  * Middleware to handle Card Token in the request.
  */
-class CaptureModeMiddleware implements RequestMiddlewareInterface
+class CaptureModeMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * @var array The payment methods.

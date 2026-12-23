@@ -3,7 +3,7 @@
 namespace Mollie\WooCommerce\Payment\Request;
 
 use Mollie\WooCommerce\Payment\Request\Strategies\RequestStrategyInterface;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 use WC_Order;
 
 /**

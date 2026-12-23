@@ -8,9 +8,9 @@ use Mollie\WooCommerce\Payment\Request\Middleware\PaymentDescriptionMiddleware;
 use Mollie\WooCommerce\PaymentMethods\PaymentMethodI;
 use Mollie\WooCommerce\SDK\Api;
 use Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 
-class MollieSubscription extends MollieObject
+class MollieSubscription extends \Mollie\WooCommerce\Payment\MollieObject
 {
     protected $pluginId;
     // phpstan:ignore [dead-code] injected via constructor but never read in this class; MollieObject subclasses access it through other paths

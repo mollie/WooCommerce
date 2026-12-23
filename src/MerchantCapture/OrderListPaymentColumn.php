@@ -64,7 +64,7 @@ class OrderListPaymentColumn
             return;
         }
 
-        $molliePaymentStatus = $order->get_meta(MerchantCaptureModule::ORDER_PAYMENT_STATUS_META_KEY);
+        $molliePaymentStatus = $order->get_meta(\Mollie\WooCommerce\MerchantCapture\MerchantCaptureModule::ORDER_PAYMENT_STATUS_META_KEY);
 
         (new StatusRenderer())($molliePaymentStatus);
     }

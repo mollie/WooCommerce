@@ -15,10 +15,10 @@ class OrderInstructionsManager
     public function setStrategy($deprecatedGatewayHelper)
     {
         if (!$deprecatedGatewayHelper->paymentMethod()->getProperty('instructions')) {
-            $this->strategy = new DefaultInstructionStrategy();
+            $this->strategy = new \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\DefaultInstructionStrategy();
         } else {
             $className = 'Mollie\\WooCommerce\\PaymentMethods\\InstructionStrategies\\' . ucfirst($deprecatedGatewayHelper->paymentMethod()->getProperty('id')) . 'InstructionStrategy';
-            $this->strategy = class_exists($className) ? new $className() : new DefaultInstructionStrategy();
+            $this->strategy = class_exists($className) ? new $className() : new \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\DefaultInstructionStrategy();
         }
     }
 

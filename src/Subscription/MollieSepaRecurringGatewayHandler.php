@@ -21,9 +21,9 @@ use Mollie\WooCommerce\SDK\HttpResponse;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Subscription\Flow\ChargeRenewal;
-use Psr\Log\LoggerInterface as Logger;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 
-class MollieSepaRecurringGatewayHandler extends MollieSubscriptionGatewayHandler
+class MollieSepaRecurringGatewayHandler extends \Mollie\WooCommerce\Subscription\MollieSubscriptionGatewayHandler
 {
     const WAITING_CONFIRMATION_PERIOD_DAYS = '21';
 

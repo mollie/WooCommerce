@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods\InstructionStrategies;
 
-class Przelewy24InstructionStrategy implements InstructionStrategyI
+class Przelewy24InstructionStrategy implements \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\InstructionStrategyI
 {
     public function execute(
         $gateway,
@@ -21,7 +21,7 @@ class Przelewy24InstructionStrategy implements InstructionStrategyI
             );
         }
 
-        $defaultStrategy = new DefaultInstructionStrategy();
+        $defaultStrategy = new \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\DefaultInstructionStrategy();
         return $defaultStrategy->execute($gateway, $payment, $admin_instructions);
     }
 }

@@ -10,12 +10,12 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 use Exception;
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\ContainerInterface;
-use Psr\Container\NotFoundExceptionInterface;
+use Mollie\Psr\Container\ContainerExceptionInterface;
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\NotFoundExceptionInterface;
 use RangeException;
 use RuntimeException;
 use UnexpectedValueException;

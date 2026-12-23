@@ -38,7 +38,7 @@ final class StartOrderDecision
         if ($now >= $session->expiresAt()) {
             return new Refuse('session_expired', self::REFUSED);
         }
-        if ($session->fingerprint() !== PricingFingerprint::of($cart)) {
+        if ($session->fingerprint() !== \Mollie\WooCommerce\ExpressComponent\Rules\PricingFingerprint::of($cart)) {
             return new Refuse('cart_changed', self::REFUSED);
         }
         if ($existing !== null && !$existing->needsPayment()) {

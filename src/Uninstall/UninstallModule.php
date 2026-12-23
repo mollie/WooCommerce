@@ -6,8 +6,8 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Uninstall;
 
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
 
 class UninstallModule implements ServiceModule
@@ -17,8 +17,8 @@ class UninstallModule implements ServiceModule
     public function services(): array
     {
         return [
-            CleanDb::class => static function (): CleanDb {
-                return new CleanDb(SharedDataDictionary::GATEWAY_CLASSNAMES);
+            \Mollie\WooCommerce\Uninstall\CleanDb::class => static function (): \Mollie\WooCommerce\Uninstall\CleanDb {
+                return new \Mollie\WooCommerce\Uninstall\CleanDb(SharedDataDictionary::GATEWAY_CLASSNAMES);
             },
         ];
     }

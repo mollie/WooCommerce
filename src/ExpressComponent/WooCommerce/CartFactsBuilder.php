@@ -280,7 +280,7 @@ class CartFactsBuilder
      */
     private function money($amount, string $currency): Money
     {
-        return WooCommerceAmount::toMoney($amount, $currency);
+        return \Mollie\WooCommerce\ExpressComponent\WooCommerce\WooCommerceAmount::toMoney($amount, $currency);
     }
 
     private function cart(): ?WC_Cart

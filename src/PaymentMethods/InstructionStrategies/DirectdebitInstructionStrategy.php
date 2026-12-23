@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\PaymentMethods\InstructionStrategies;
 
-class DirectdebitInstructionStrategy implements InstructionStrategyI
+class DirectdebitInstructionStrategy implements \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\InstructionStrategyI
 {
-    use DirectDebitInstructionTrait;
+    use \Mollie\WooCommerce\PaymentMethods\InstructionStrategies\DirectDebitInstructionTrait;
 
     public function execute($gateway, $payment, $order = null, $admin_instructions = false)
     {

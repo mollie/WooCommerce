@@ -9,7 +9,7 @@ use WC_Order;
 /**
  * Middleware to handle Apple Pay token in the request.
  */
-class ApplePayTokenMiddleware implements RequestMiddlewareInterface
+class ApplePayTokenMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * Invoke the middleware.

@@ -101,7 +101,7 @@ class WordPressHttpAdapter implements MollieHttpAdapterInterface
 
             $details .= ". Request body: {$httpBody}";
             // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
-            throw new MollieErrorResponse($message, esc_html($details), (int) $statusCode, esc_html($field));
+            throw new \Mollie\WooCommerce\SDK\MollieErrorResponse($message, esc_html($details), (int) $statusCode, esc_html($field));
             // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 

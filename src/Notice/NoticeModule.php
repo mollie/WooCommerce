@@ -6,8 +6,8 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Notice;
 
-use Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
-use Inpsyde\Modularity\Module\ServiceModule;
+use Mollie\Inpsyde\Modularity\Module\ModuleClassNameIdTrait;
+use Mollie\Inpsyde\Modularity\Module\ServiceModule;
 
 class NoticeModule implements ServiceModule
 {
@@ -16,11 +16,11 @@ class NoticeModule implements ServiceModule
     public function services(): array
     {
         return [
-            AdminNotice::class => static function (): AdminNotice {
-                return new AdminNotice();
+            \Mollie\WooCommerce\Notice\AdminNotice::class => static function (): \Mollie\WooCommerce\Notice\AdminNotice {
+                return new \Mollie\WooCommerce\Notice\AdminNotice();
             },
-            FrontendNotice::class => static function (): FrontendNotice {
-                return new FrontendNotice();
+            \Mollie\WooCommerce\Notice\FrontendNotice::class => static function (): \Mollie\WooCommerce\Notice\FrontendNotice {
+                return new \Mollie\WooCommerce\Notice\FrontendNotice();
             },
         ];
     }

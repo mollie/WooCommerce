@@ -1,12 +1,11 @@
 <?php
 
 declare(strict_types=1);
+namespace Mollie;
 
 // phpcs:disable Inpsyde.CodeQuality.LineLength
-
 use Mollie\WooCommerce\Gateway\Rules\LegacyKlarna;
-use Psr\Container\ContainerInterface;
-
+use Mollie\Psr\Container\ContainerInterface;
 return static function (): array {
     $extensions = [
         'payment_gateways' =>
@@ -14,7 +13,7 @@ return static function (): array {
                 $paymentMethods = $container->get('gateway.getPaymentMethodsAfterFeatureFlag');
                 $paymentMethodsEnabledAtMollie = $container->get('gateway.paymentMethodsEnabledAtMollie');
                 foreach ($paymentMethods as $paymentMethod) {
-                    if (! in_array($paymentMethod['id'], $paymentMethodsEnabledAtMollie)) {
+                    if (! \in_array($paymentMethod['id'], $paymentMethodsEnabledAtMollie)) {
                         continue;
                     }
                     $gatewayId = 'mollie_wc_gateway_' . $paymentMethod['id'];
@@ -30,7 +29,7 @@ return static function (): array {
         $extensions['payment_gateway.mollie_wc_gateway_' . $methodId . '.is_enabled'] =
             static function (bool $enabled, ContainerInterface $container) use ($methodId): bool {
                 if (!$enabled) {
-                    return false;
+                    return \false;
                 }
                 $canBeActive = $container->get('gateway.legacyKlarnaCanBeActive');
 

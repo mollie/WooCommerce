@@ -14,7 +14,7 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Strategies
  */
-class OrderRequestStrategy implements RequestStrategyInterface
+class OrderRequestStrategy implements \Mollie\WooCommerce\Payment\Request\Strategies\RequestStrategyInterface
 {
     /**
      * @var Data

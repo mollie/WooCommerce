@@ -2,8 +2,8 @@
 
 namespace Mollie\WooCommerce\PaymentMethods\Icon;
 
-use Inpsyde\PaymentGateway\GatewayIconsRendererInterface;
-use Inpsyde\PaymentGateway\IconProviderInterface;
+use Mollie\Inpsyde\PaymentGateway\GatewayIconsRendererInterface;
+use Mollie\Inpsyde\PaymentGateway\IconProviderInterface;
 use Mollie\WooCommerce\PaymentMethods\PaymentMethodI;
 
 class GatewayIconsRenderer implements GatewayIconsRendererInterface

@@ -99,8 +99,8 @@ class ComponentDataService
     {
         return MollieJsLocale::from(
             get_locale(),
-            AcceptedLocaleValuesDictionary::ALLOWED_LOCALES_KEYS_MAP,
-            AcceptedLocaleValuesDictionary::DEFAULT_LOCALE_VALUE
+            \Mollie\WooCommerce\Components\AcceptedLocaleValuesDictionary::ALLOWED_LOCALES_KEYS_MAP,
+            \Mollie\WooCommerce\Components\AcceptedLocaleValuesDictionary::DEFAULT_LOCALE_VALUE
         );
     }
 

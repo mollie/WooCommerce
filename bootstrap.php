@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce;
 
-use Inpsyde\Modularity\Package;
-use Inpsyde\Modularity\Properties\PluginProperties;
-use Psr\Container\ContainerInterface;
+use Mollie\Inpsyde\Modularity\Package;
+use Mollie\Inpsyde\Modularity\Properties\PluginProperties;
+use Mollie\Psr\Container\ContainerInterface;
 use Throwable;
 
 /**
@@ -21,7 +21,7 @@ return function (
     array $additional_modules = []
 ): ContainerInterface {
     try {
-        if(!function_exists('mollieWooCommerceIsCheckoutContext')){
+        if(!function_exists('Mollie\mollieWooCommerceIsCheckoutContext')){
             require_once __DIR__ . '/inc/functions.php';
         }
 
@@ -29,7 +29,7 @@ return function (
             throw new \RuntimeException('Autoloader could not be initialized.');
         }
 
-        $checker = new Activation\ConstraintsChecker();
+        $checker = new \Mollie\WooCommerce\Activation\ConstraintsChecker();
         $meetRequirements = $checker->handleActivation();
         if (!$meetRequirements) {
             $nextScheduledTime = wp_next_scheduled('pending_payment_confirmation_check');

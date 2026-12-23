@@ -20,7 +20,7 @@ final class FirstSightData
         private ?string $unmatchedMethod,
         private array $billing,
         private ?array $shipping,
-        private ?ShippingLine $shippingLine = null
+        private ?\Mollie\WooCommerce\ExpressComponent\Rules\Values\ShippingLine $shippingLine = null
     ) {
     }
 
@@ -60,7 +60,7 @@ final class FirstSightData
         return $this->shipping;
     }
 
-    public function shippingLine(): ?ShippingLine
+    public function shippingLine(): ?\Mollie\WooCommerce\ExpressComponent\Rules\Values\ShippingLine
     {
         return $this->shippingLine;
     }

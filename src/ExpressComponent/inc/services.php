@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+namespace Mollie;
 
 use Mollie\WooCommerce\SDK\MollieApi;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\CartFactsBuilder;
@@ -31,19 +32,18 @@ use Mollie\WooCommerce\ExpressComponent\Flow\ResolveExpressPayment;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressOrder;
 use Mollie\WooCommerce\ExpressComponent\Flow\StartExpressSession;
 use Mollie\WooCommerce\ExpressComponent\WooCommerce\ExpressSessionSupport;
-use Psr\Container\ContainerInterface;
-
+use Mollie\Psr\Container\ContainerInterface;
 return static function (): array {
     return [
         'express.config' => static function (): array {
-            return require dirname(__DIR__, 3) . '/config/express.php';
+            return require \dirname(__DIR__, 3) . '/config/express.php';
         },
         ExpressOrderWriter::class => static function (ContainerInterface $container): ExpressOrderWriter {
             return new ExpressOrderWriter($container->get(ProcessRecordStore::class));
         },
         ExpressFactsBuilder::class => static function (ContainerInterface $container): ExpressFactsBuilder {
             $settings = $container->get('settings.settings_helper');
-            assert($settings instanceof Settings);
+            \assert($settings instanceof Settings);
 
             return new ExpressFactsBuilder(
                 $container->get('express.config'),
@@ -80,7 +80,7 @@ return static function (): array {
         },
         ExpressUrls::class => static function (ContainerInterface $container): ExpressUrls {
             $secret = $container->get(WebhookSecret::class);
-            assert($secret instanceof WebhookSecret);
+            \assert($secret instanceof WebhookSecret);
 
             return new ExpressUrls($secret);
         },
@@ -111,9 +111,9 @@ return static function (): array {
         'express.cleanup_needed' => static function (ContainerInterface $container): callable {
             return static function () use ($container): bool {
                 $facts = $container->get(ExpressFactsBuilder::class);
-                assert($facts instanceof ExpressFactsBuilder);
+                \assert($facts instanceof ExpressFactsBuilder);
                 $pending = $container->get(PendingExpressOrders::class);
-                assert($pending instanceof PendingExpressOrders);
+                \assert($pending instanceof PendingExpressOrders);
 
                 return $facts->anyWalletTurnedOn() || $pending->mayExist();
             };
@@ -174,7 +174,7 @@ return static function (): array {
                 $container->get(OrphanedExpressPayments::class),
                 $container->get('express.config')['wallets'],
                 static function (): array {
-                    return array_keys(WC()->payment_gateways()->payment_gateways());
+                    return \array_keys(\WC()->payment_gateways()->payment_gateways());
                 },
                 new ExpressPaymentDescription($container->get(ProcessRecordStore::class))
             );
@@ -184,9 +184,9 @@ return static function (): array {
         },
         ExpressAssets::class => static function (ContainerInterface $container): ExpressAssets {
             $facts = $container->get(ExpressFactsBuilder::class);
-            assert($facts instanceof ExpressFactsBuilder);
+            \assert($facts instanceof ExpressFactsBuilder);
             $blocksData = $container->get(ExpressBlocksData::class);
-            assert($blocksData instanceof ExpressBlocksData);
+            \assert($blocksData instanceof ExpressBlocksData);
 
             return new ExpressAssets($facts, $blocksData);
         },

@@ -24,7 +24,7 @@ class ExpressBlocksData
     {
         return [
             'restUrl' => rest_url(RestApi::ROUTE_NAMESPACE . '/'),
-            'nonce' => wp_create_nonce(ExpressRoutes::NONCE_ACTION),
+            'nonce' => wp_create_nonce(\Mollie\WooCommerce\ExpressComponent\Entry\ExpressRoutes::NONCE_ACTION),
             'surface' => $surface,
             'locale' => MollieJsLocale::from(
                 get_locale(),
@@ -33,9 +33,9 @@ class ExpressBlocksData
             ),
             'buttons' => $this->buttons($settings, $shop, $surface),
             'messages' => [
-                'unavailable' => ExpressRoutes::messageFor('mollie_unavailable'),
+                'unavailable' => \Mollie\WooCommerce\ExpressComponent\Entry\ExpressRoutes::messageFor('mollie_unavailable'),
                 // WordPress refuses the request before the route runs when the login changed in another tab.
-                'reload' => ExpressRoutes::messageFor('mollie_express_forbidden'),
+                'reload' => \Mollie\WooCommerce\ExpressComponent\Entry\ExpressRoutes::messageFor('mollie_express_forbidden'),
                 'placeholder' => __('Express checkout', 'mollie-payments-for-woocommerce'),
             ],
         ];

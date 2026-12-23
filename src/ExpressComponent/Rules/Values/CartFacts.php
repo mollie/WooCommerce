@@ -30,7 +30,7 @@ final class CartFacts
         private ?Money $total = null,
         private array $fees = [],
         private array $coupons = [],
-        private ?CartShipping $shipping = null,
+        private ?\Mollie\WooCommerce\ExpressComponent\Rules\Values\CartShipping $shipping = null,
         private string $cartHash = '',
         private string $destination = '',
         private bool $taxEnabled = false,
@@ -85,7 +85,7 @@ final class CartFacts
         return $this->coupons;
     }
 
-    public function shipping(): ?CartShipping
+    public function shipping(): ?\Mollie\WooCommerce\ExpressComponent\Rules\Values\CartShipping
     {
         return $this->shipping;
     }

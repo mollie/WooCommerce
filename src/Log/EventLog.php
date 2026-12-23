@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Log;
 
-use Psr\Log\LoggerInterface;
-use Psr\Log\NullLogger;
+use Mollie\Psr\Log\LoggerInterface;
+use Mollie\Psr\Log\NullLogger;
 
 /**
  * Unknown fields are dropped, never masked; only the field name is reported.

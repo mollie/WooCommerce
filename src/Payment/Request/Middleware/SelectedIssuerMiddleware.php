@@ -13,7 +13,7 @@ use WC_Order;
  *
  * @package Mollie\WooCommerce\Payment\Request\Middleware
  */
-class SelectedIssuerMiddleware implements RequestMiddlewareInterface
+class SelectedIssuerMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * @var string The plugin ID.

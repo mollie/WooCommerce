@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway\Method;
+namespace Mollie\Inpsyde\PaymentGateway\Method;
 
-use Inpsyde\PaymentGateway\GatewayIconsRendererInterface;
-use Inpsyde\PaymentGateway\IconProviderInterface;
-use Inpsyde\PaymentGateway\PaymentFieldsRendererInterface;
-use Inpsyde\PaymentGateway\PaymentMethodServiceProviderTrait;
-use Inpsyde\PaymentGateway\PaymentProcessorInterface;
-use Inpsyde\PaymentGateway\PaymentRequestValidatorInterface;
-use Inpsyde\PaymentGateway\RefundProcessorInterface;
-use Psr\Container\ContainerInterface;
+use Mollie\Inpsyde\PaymentGateway\GatewayIconsRendererInterface;
+use Mollie\Inpsyde\PaymentGateway\IconProviderInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentFieldsRendererInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentMethodServiceProviderTrait;
+use Mollie\Inpsyde\PaymentGateway\PaymentProcessorInterface;
+use Mollie\Inpsyde\PaymentGateway\PaymentRequestValidatorInterface;
+use Mollie\Inpsyde\PaymentGateway\RefundProcessorInterface;
+use Mollie\Psr\Container\ContainerInterface;
 use WC_Payment_Gateway;
 
 /**

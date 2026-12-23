@@ -6,9 +6,9 @@ namespace Mollie\WooCommerce\PaymentMethods;
 
 use Mollie\WooCommerce\Shared\Data;
 use Mollie\WooCommerce\Shared\SharedDataDictionary;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
-class Creditcard extends AbstractPaymentMethod implements PaymentMethodI
+class Creditcard extends \Mollie\WooCommerce\PaymentMethods\AbstractPaymentMethod implements \Mollie\WooCommerce\PaymentMethods\PaymentMethodI
 {
     protected function getConfig(): array
     {

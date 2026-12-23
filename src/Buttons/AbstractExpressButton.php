@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Buttons;
 
-abstract class AbstractExpressButton implements ExpressButtonInterface
+abstract class AbstractExpressButton implements \Mollie\WooCommerce\Buttons\ExpressButtonInterface
 {
     protected $ajaxRequests;
 

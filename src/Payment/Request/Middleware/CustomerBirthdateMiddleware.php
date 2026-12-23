@@ -8,7 +8,7 @@ use WC_Order;
 /**
  * Middleware to handle customer birthdate in the request.
  */
-class CustomerBirthdateMiddleware implements RequestMiddlewareInterface
+class CustomerBirthdateMiddleware implements \Mollie\WooCommerce\Payment\Request\Middleware\RequestMiddlewareInterface
 {
     /**
      * @var array The payment methods.

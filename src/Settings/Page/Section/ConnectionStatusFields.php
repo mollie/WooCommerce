@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Mollie\WooCommerce\Settings\Page\Section;
 
-class ConnectionStatusFields extends AbstractSection
+class ConnectionStatusFields extends \Mollie\WooCommerce\Settings\Page\Section\AbstractSection
 {
-    use ConnectionStatusTrait;
+    use \Mollie\WooCommerce\Settings\Page\Section\ConnectionStatusTrait;
 
     public function config(): array
     {

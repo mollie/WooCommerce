@@ -46,7 +46,7 @@ class OrderItemsRefunder
      * OrderItemsRefunder constructor.
      */
     public function __construct(
-        RefundLineItemsBuilder $refundLineItemsBuilder,
+        \Mollie\WooCommerce\Gateway\Refund\RefundLineItemsBuilder $refundLineItemsBuilder,
         Data $dataHelper,
         OrderEndpoint $ordersApiClient
     ) {

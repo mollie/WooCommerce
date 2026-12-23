@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Inpsyde\PaymentGateway;
+namespace Mollie\Inpsyde\PaymentGateway;
 
 /**
  * Implements the GatewayIconsRendererInterface to render icons for payment gateways.

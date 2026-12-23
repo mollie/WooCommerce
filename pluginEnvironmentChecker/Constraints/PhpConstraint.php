@@ -1,6 +1,6 @@
 <?php
 
-namespace Inpsyde\EnvironmentChecker\Constraints;
+namespace Mollie\Inpsyde\EnvironmentChecker\Constraints;
 
 class PhpConstraint extends AbstractVersionConstraint
 {

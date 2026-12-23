@@ -12,22 +12,22 @@ class StatusRenderer
     public function __invoke(string $molliePaymentStatus)
     {
         if ($molliePaymentStatus === ManualCaptureStatus::STATUS_AUTHORIZED) {
-            (new StatusButton())(
+            (new \Mollie\WooCommerce\MerchantCapture\UI\StatusButton())(
                 __('Payment authorized', 'mollie-payments-for-woocommerce'),
                 SharedDataDictionary::STATUS_ON_HOLD
             );
         } elseif ($molliePaymentStatus === ManualCaptureStatus::STATUS_VOIDED) {
-            (new StatusButton())(
+            (new \Mollie\WooCommerce\MerchantCapture\UI\StatusButton())(
                 __('Payment canceled', 'mollie-payments-for-woocommerce'),
                 SharedDataDictionary::STATUS_CANCELLED
             );
         } elseif ($molliePaymentStatus === ManualCaptureStatus::STATUS_CAPTURED) {
-            (new StatusButton())(
+            (new \Mollie\WooCommerce\MerchantCapture\UI\StatusButton())(
                 __('Payment captured', 'mollie-payments-for-woocommerce'),
                 SharedDataDictionary::STATUS_COMPLETED
             );
         } elseif ($molliePaymentStatus === ManualCaptureStatus::STATUS_WAITING) {
-            (new StatusButton())(
+            (new \Mollie\WooCommerce\MerchantCapture\UI\StatusButton())(
                 __('Payment waiting', 'mollie-payments-for-woocommerce'),
                 SharedDataDictionary::STATUS_PENDING
             );

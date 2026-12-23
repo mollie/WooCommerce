@@ -7,7 +7,7 @@ namespace Mollie\WooCommerce\Settings\Page\Section;
 use Mollie\WooCommerce\Settings\ConnectionResult;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Shared\Data;
-use Psr\Container\ContainerInterface;
+use Mollie\Psr\Container\ContainerInterface;
 
 abstract class AbstractSection
 {

@@ -60,7 +60,7 @@ class Api
         }
 
         if (self::$api_client === null || $needToUpdateApiKey) {
-            $client = new MollieApiClient(null, new WordPressHttpAdapterPicker());
+            $client = new MollieApiClient(null, new \Mollie\WooCommerce\SDK\WordPressHttpAdapterPicker());
             $client->setApiKey($apiKey);
             $client->setApiEndpoint($this->getApiEndpoint());
             $client->addVersionString('WooCommerce/' . get_option('woocommerce_version', 'Unknown'));

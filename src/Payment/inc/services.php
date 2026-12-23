@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+namespace Mollie;
 
 use Mollie\WooCommerce\Gateway\Refund\OrderItemsRefunder;
 use Mollie\WooCommerce\Payment\MollieObject;
@@ -41,15 +42,14 @@ use Mollie\WooCommerce\Payment\OrderLock;
 use Mollie\WooCommerce\Settings\Settings;
 use Mollie\WooCommerce\Settings\Webhooks\WebhookTestService;
 use Mollie\WooCommerce\Shared\Data;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface as Logger;
-
+use Mollie\Psr\Container\ContainerInterface;
+use Mollie\Psr\Log\LoggerInterface as Logger;
 return static function (): array {
     return [
         OrderLock::class => static function (ContainerInterface $container): OrderLock {
             global $wpdb;
             $log = $container->get(EventLog::class);
-            assert($log instanceof EventLog);
+            \assert($log instanceof EventLog);
 
             return new OrderLock($wpdb, $log, countMollieCalls: static function () use ($container): int {
                 $mollie = $container->get(MollieApi::class);
@@ -62,16 +62,16 @@ return static function (): array {
         },
         MollieObject::class => static function (ContainerInterface $container): MollieObject {
             $logger = $container->get(Logger::class);
-            assert($logger instanceof Logger);
+            \assert($logger instanceof Logger);
             $data = $container->get('settings.data_helper');
-            assert($data instanceof Data);
+            \assert($data instanceof Data);
             $apiHelper = $container->get('SDK.api_helper');
-            assert($apiHelper instanceof Api);
+            \assert($apiHelper instanceof Api);
             $pluginId = $container->get('shared.plugin_id');
             $paymentFactory = $container->get(PaymentFactory::class);
-            assert($paymentFactory instanceof PaymentFactory);
+            \assert($paymentFactory instanceof PaymentFactory);
             $settingsHelper = $container->get('settings.settings_helper');
-            assert($settingsHelper instanceof Settings);
+            \assert($settingsHelper instanceof Settings);
             $requestFactory = $container->get(RequestFactory::class);
             return new MollieObject($data, $logger, $paymentFactory, $apiHelper, $settingsHelper, $pluginId, $requestFactory);
         },
@@ -224,7 +224,7 @@ return static function (): array {
 
         RestApi::class => static function (ContainerInterface $container): RestApi {
             $webhookTestService = $container->get(WebhookTestService::class);
-            assert($webhookTestService instanceof WebhookTestService);
+            \assert($webhookTestService instanceof WebhookTestService);
             return new RestApi(
                 $container->get(MollieOrderService::class),
                 $container->get(Logger::class),

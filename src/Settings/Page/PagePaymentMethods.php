@@ -10,7 +10,7 @@ use Mollie\WooCommerce\Settings\Page\Section\Notices;
 use Mollie\WooCommerce\Settings\Page\Section\PaymentMethods;
 use Mollie\WooCommerce\Settings\Page\Section\Tabs;
 
-class PagePaymentMethods extends AbstractPage
+class PagePaymentMethods extends \Mollie\WooCommerce\Settings\Page\AbstractPage
 {
     public static function isTab(): bool
     {

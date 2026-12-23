@@ -21,7 +21,7 @@ class ExpressAssets
 
     public function __construct(
         private ExpressFactsBuilder $facts,
-        private ExpressBlocksData $blocksData
+        private \Mollie\WooCommerce\ExpressComponent\Entry\ExpressBlocksData $blocksData
     ) {
     }
 

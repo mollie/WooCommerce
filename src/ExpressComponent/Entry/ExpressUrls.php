@@ -41,7 +41,7 @@ class ExpressUrls
         return add_query_arg(
             'secret',
             $secret,
-            get_rest_url(null, RestApi::ROUTE_NAMESPACE . '/' . ExpressRoutes::SHIPPING_ROUTE)
+            get_rest_url(null, RestApi::ROUTE_NAMESPACE . '/' . \Mollie\WooCommerce\ExpressComponent\Entry\ExpressRoutes::SHIPPING_ROUTE)
         );
     }
 }

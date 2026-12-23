@@ -32,7 +32,7 @@ final class ExpressOrderFacts
         private bool $cancelled = false,
         private bool $holdsShippingLine = false,
         private array $shippingTaxRates = [],
-        private ?PricedShippingOption $pricedShipping = null
+        private ?\Mollie\WooCommerce\ExpressComponent\Rules\Values\PricedShippingOption $pricedShipping = null
     ) {
     }
 
@@ -112,7 +112,7 @@ final class ExpressOrderFacts
         return $this->shippingTaxRates;
     }
 
-    public function pricedShipping(): ?PricedShippingOption
+    public function pricedShipping(): ?\Mollie\WooCommerce\ExpressComponent\Rules\Values\PricedShippingOption
     {
         return $this->pricedShipping;
     }

@@ -30,6 +30,20 @@ class PreviousAttemptGuardsTest extends TestCase
     }
 
     /**
+     * @scenario a shopper pays an order again after the bank took the first payment back
+     *   Given an earlier payment that Mollie still reports as paid, with a chargeback
+     *   When decide() is asked
+     *   Then a new payment starts, because the shop does not have the money of the earlier one
+     *
+     * @test
+     * @covers \Mollie\WooCommerce\Payment\Rules\PreviousAttemptGuards::decide
+     */
+    public function it_starts_a_new_payment_after_a_chargeback(): void
+    {
+        self::assertSame(PreviousAttemptGuards::START_NEW, PreviousAttemptGuards::decide('payment', 'paid', false, true));
+    }
+
+    /**
      * @return array<string, array{0: string, 1: string, 2: bool, 3: string}>
      */
     public function earlierAttempts(): array

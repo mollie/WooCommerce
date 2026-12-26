@@ -17,7 +17,7 @@ final class PreviousAttemptGuards
     public const APPLY = 'apply';
     // Still open and cancellable: cancel it, then start a new payment.
     public const CANCEL = 'cancel';
-    // Finished without taking money: start a new payment.
+    // Finished without taking money, or the money was charged back: start a new payment.
     public const START_NEW = 'start_new';
     // Still open and not cancellable: send the shopper back to it, or start a new one on a method switch.
     public const REUSE = 'reuse';
@@ -39,9 +39,13 @@ final class PreviousAttemptGuards
 
     /**
      * @param string $status The attempt's status at Mollie, '' when it could not be read, NOT_FOUND when Mollie does not know it.
+     * @param bool $chargedBack The money went back to the shopper. The status at Mollie stays `paid`.
      */
-    public static function decide(string $resource, string $status, bool $cancelable): string
+    public static function decide(string $resource, string $status, bool $cancelable, bool $chargedBack = false): string
     {
+        if ($chargedBack) {
+            return self::START_NEW;
+        }
         if ($status === '') {
             return self::UNKNOWN;
         }

@@ -214,6 +214,36 @@ class PaymentProcessorTest extends TestCase
         $this->assertTrue(true);
     }
 
+    /**
+     * @test
+     * @scenario A charged-back payment does not block a new one
+     *   Given an order whose _mollie_payment_id points to a payment that is paid at Mollie and was charged back
+     *   When cancelExistingMolliePaymentIfPending() runs
+     *   Then it gives no early result, so processPayment() creates the new payment
+     */
+    public function test_starts_new_payment_when_previous_payment_was_charged_back(): void
+    {
+        // Arrange
+        $molliePayment = Mockery::mock(MollieApiPayment::class);
+        $molliePayment->isCancelable = false;
+        $molliePayment->status = 'paid';
+        $molliePayment->amountChargedBack = (object) ['currency' => 'EUR', 'value' => '10.00'];
+
+        $this->paymentEndpointMock->shouldReceive('get')->andReturn($molliePayment);
+        $this->paymentEndpointMock->shouldReceive('cancel')->never();
+
+        $order = $this->wcOrderWithMeta([
+            '_mollie_order_id'  => '',
+            '_mollie_payment_id' => 'tr_chargedback',
+        ]);
+
+        // When
+        $result = $this->invokeCancel($this->buildSut(), $order);
+
+        // Then
+        $this->assertNull($result);
+    }
+
     // ──────────────────────────────────────────────────────────────────────
     // Criterion 3 — terminal state → cancel NOT called, debug logged
     // ──────────────────────────────────────────────────────────────────────

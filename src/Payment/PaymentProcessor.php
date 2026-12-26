@@ -873,13 +873,21 @@ class PaymentProcessor implements PaymentProcessorInterface
         [$attempt, $notFound] = $this->fetchEarlierAttempt($resource, $attemptId, $apiKey);
         $status = $notFound ? PreviousAttemptGuards::NOT_FOUND : (string) ($attempt?->status ?? '');
         $cancelable = (bool) ($attempt?->isCancelable ?? false);
+        // As in WebhookHandler::onWebhookPaid(), which does not pay an order with such a payment.
+        $chargedBack = !empty($attempt?->amountChargedBack);
 
-        $verdict = PreviousAttemptGuards::decide($resource, $status, $cancelable);
+        $verdict = PreviousAttemptGuards::decide($resource, $status, $cancelable, $chargedBack);
         $this->eventLog->info('rule.decided', [
             'order' => $order->get_id(),
             'rule' => 'PreviousAttemptGuards',
             'verdict' => $verdict,
-            'inputs' => sprintf('resource=%s status=%s cancelable=%d', $resource, $status, (int) $cancelable),
+            'inputs' => sprintf(
+                'resource=%s status=%s cancelable=%d charged_back=%d',
+                $resource,
+                $status,
+                (int) $cancelable,
+                (int) $chargedBack
+            ),
         ]);
 
         if ($verdict === PreviousAttemptGuards::APPLY) {

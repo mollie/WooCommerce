@@ -267,7 +267,8 @@ class MollieOrderService
      *
      * @param \WC_Order $order The WooCommerce order object to check the payment status for.
      * @return bool Returns true if the payment is valid, if the order does not need payment, or if it is locked.
-     *              Returns false if there is a payment issue or the payment cannot be verified.
+     *              Returns false if there is a payment issue, the payment cannot be verified, or it was cancelled
+     *              and the shopper has not started another one.
      */
     public function checkPaymentForUnpaidOrder(\WC_Order $order): bool
     {
@@ -276,7 +277,7 @@ class MollieOrderService
         }
 
         try {
-            return $this->doPaymentForOrder($order);
+            return $this->doPaymentForOrder($order) && !$this->waitsAfterCancelledPayment($order->get_id());
         } catch (OrderLockTimeout) {
             // Locked by another request: not known to be unpaid.
             return true;
@@ -284,6 +285,19 @@ class MollieOrderService
             $this->eventLog->warning('order.unpaid.kept', ['order' => $order->get_id(), 'kind' => $failure->kind()]);
             return true;
         }
+    }
+
+    /**
+     * A cancelled payment leaves the order pending so that the shopper can pay again, and a new payment removes the mark.
+     * The order is read again: the webhook handler has just written to its own copy.
+     */
+    private function waitsAfterCancelledPayment(int $orderId): bool
+    {
+        $order = wc_get_order($orderId);
+
+        return $order instanceof WC_Order
+            && $order->has_status(['pending'])
+            && (string) $order->get_meta('_mollie_cancelled_payment_id') !== '';
     }
 
     /**
